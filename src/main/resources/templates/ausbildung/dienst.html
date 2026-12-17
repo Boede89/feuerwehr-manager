@@ -44,7 +44,10 @@
     <section class="card mt-md" th:each="person : ${dienst.persons}">
       <div class="card__header" th:text="${person.name}">Name</div>
       <div class="card__body" th:each="section : ${person.openSections}">
-        <h3 th:text="${section.level.label() + ' · ' + section.title}">Abschnitt</h3>
+        <h3>
+          <span th:text="${section.title}">Erste Hilfe</span>
+          <span class="text-subtle text-xs" th:text="${section.level.description()}">Grundlagenausbildung Basis</span>
+        </h3>
         <table class="data-table">
           <thead>
           <tr>

@@ -7,8 +7,10 @@
       <a class="btn btn--outline btn--sm page-back" th:href="@{/ausbildung(unit=${unitId})}">← Ausbildung</a>
       <h2 th:text="${page.person.displayName()}">Name</h2>
       <p>
-        TM1 <strong th:text="${page.tm1.percent + ' %'}">0 %</strong>
-        · TM2 <strong th:text="${page.tm2.percent + ' %'}">0 %</strong>
+        <span th:text="${page.tm1.level.description()}">Grundlagenausbildung Basis</span>
+        <strong th:text="${page.tm1.percent + ' %'}">0 %</strong>
+        · <span th:text="${page.tm2.level.description()}">Grundlagenausbildung Aufbau</span>
+        <strong th:text="${page.tm2.percent + ' %'}">0 %</strong>
       </p>
     </div>
     <div class="toolbar-actions">
@@ -66,8 +68,8 @@
 
   <section class="card mt-md" th:each="section : ${page.sections}">
     <div class="card__header">
-      <span th:text="${section.level.label()}">TM1</span>
-      · <span th:text="${section.title}">Abschnitt</span>
+      <span th:text="${section.title}">Erste Hilfe</span>
+      <span class="text-subtle text-xs" th:text="${section.level.description()}">Grundlagenausbildung Basis</span>
     </div>
     <div class="card__body card__body--flush">
       <table class="data-table">

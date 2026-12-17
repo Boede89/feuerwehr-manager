@@ -28,7 +28,7 @@
           <option value="">Neuer Abschnitt</option>
           <option th:each="section : ${sections}"
                   th:value="${section.level.name() + '|' + section.key}"
-                  th:text="${section.level.label() + ' · ' + section.title}">Abschnitt</option>
+                  th:text="${section.title + ' · ' + section.level.description()}">Abschnitt</option>
         </select>
       </div>
       <div class="form-group">

@@ -10,17 +10,20 @@
   <table class="summary-grid">
     <tr>
       <td>
-        <span class="summary-label">TM1</span>
+        <span class="summary-label" th:text="${page.tm1.level.description()}">Grundlagenausbildung Basis</span>
         <strong th:text="${page.tm1.percent + ' % (' + page.tm1.done + '/' + page.tm1.total + ')'}">0 %</strong>
       </td>
       <td>
-        <span class="summary-label">TM2</span>
+        <span class="summary-label" th:text="${page.tm2.level.description()}">Grundlagenausbildung Aufbau</span>
         <strong th:text="${page.tm2.percent + ' % (' + page.tm2.done + '/' + page.tm2.total + ')'}">0 %</strong>
       </td>
     </tr>
   </table>
   <div th:each="section : ${page.sections}">
-    <h2 th:text="${section.level.label() + ' · ' + section.title}">Abschnitt</h2>
+    <h2>
+      <span th:text="${section.title}">Erste Hilfe</span>
+      <span th:text="${' · ' + section.level.description()}"> · Grundlagenausbildung Basis</span>
+    </h2>
     <table>
       <thead>
       <tr>
