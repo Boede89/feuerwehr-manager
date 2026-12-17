@@ -113,7 +113,8 @@ public class UserPermissionService {
             Set<String> effective = effectivePermissions(actor, unitId);
             return effective.contains(moduleKey + ".read")
                     || effective.contains(moduleKey + ".write")
-                    || effective.contains(moduleKey + ".approve");
+                    || effective.contains(moduleKey + ".approve")
+                    || effective.contains(moduleKey + ".correct");
         } catch (RuntimeException e) {
             return false;
         }

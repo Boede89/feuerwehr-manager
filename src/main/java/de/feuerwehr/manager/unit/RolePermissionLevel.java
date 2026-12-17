@@ -3,7 +3,8 @@ package de.feuerwehr.manager.unit;
 public enum RolePermissionLevel {
     READ("read", "Lesen"),
     WRITE("write", "Schreiben"),
-    APPROVE("approve", "Genehmigen");
+    APPROVE("approve", "Genehmigen"),
+    CORRECT("correct", "Korrigieren");
 
     private final String suffix;
     private final String label;

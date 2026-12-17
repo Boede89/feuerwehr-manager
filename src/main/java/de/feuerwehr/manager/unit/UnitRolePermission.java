@@ -13,7 +13,7 @@ public final class UnitRolePermission {
 
     private static final List<RoleModuleDefinition> MODULES = List.of(
             module(AppModule.PERSONAL, RolePermissionLevel.READ, RolePermissionLevel.WRITE),
-            module(AppModule.AUSBILDUNG, RolePermissionLevel.READ, RolePermissionLevel.WRITE),
+            module(AppModule.AUSBILDUNG, RolePermissionLevel.READ, RolePermissionLevel.WRITE, RolePermissionLevel.CORRECT),
             module(AppModule.RESERVIERUNGEN, RolePermissionLevel.READ, RolePermissionLevel.WRITE),
             module(AppModule.ATEMSCHUTZ, RolePermissionLevel.READ, RolePermissionLevel.WRITE),
             module(AppModule.BERICHTE, RolePermissionLevel.READ, RolePermissionLevel.WRITE, RolePermissionLevel.APPROVE),
@@ -98,7 +98,11 @@ public final class UnitRolePermission {
         for (RoleModuleDefinition module : MODULES) {
             for (RolePermissionLevel level : module.levels()) {
                 String key = level.permissionKey(module.key());
-                map.put(key, module.label().replace(" (demnächst)", "") + " (" + level.label() + ")");
+                if ("ausbildung.correct".equals(key)) {
+                    map.put(key, "Ausbildung (Nachweise korrigieren)");
+                } else {
+                    map.put(key, module.label().replace(" (demnächst)", "") + " (" + level.label() + ")");
+                }
             }
         }
         return map;

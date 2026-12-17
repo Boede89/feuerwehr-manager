@@ -318,6 +318,47 @@ public class AusbildungService {
     }
 
     @Transactional
+    public List<AwardPrompt> revisePerson(
+            long unitId,
+            long personId,
+            List<Long> keepIds,
+            Map<Long, String> trainerByAchievement,
+            Map<Long, LocalDate> dateByAchievement,
+            List<CheckPick> newPicks,
+            String defaultTrainer,
+            LocalDate defaultDate,
+            AppUserDetails actor) {
+        Person person = personalService.writablePersonForTraining(personId);
+        assertUnit(person, unitId);
+        List<TrainingCompetency> competencies = activeCompetencies(unitId);
+        List<TrainingAchievement> existing = achievementRepository.findByPersonId(person.getId());
+        boolean tm1Before = score(competencies, TrainingLevel.TM1, existing).complete();
+        boolean tm2Before = score(competencies, TrainingLevel.TM2, existing).complete();
+        Set<Long> keep = keepIds == null ? Set.of() : new HashSet<>(keepIds);
+        for (TrainingAchievement row : existing) {
+            if (!keep.contains(row.getId())) {
+                achievementRepository.delete(row);
+                continue;
+            }
+            String trainer = trainerByAchievement.get(row.getId());
+            LocalDate date = dateByAchievement.get(row.getId());
+            if (trainer == null || trainer.isBlank() || date == null) {
+                throw new IllegalArgumentException("Bitte Ausbilder und Datum für jede Kompetenz angeben.");
+            }
+            row.setTrainerName(trainer.trim());
+            row.setAchievedOn(date);
+            achievementRepository.save(row);
+        }
+        achievementRepository.flush();
+        if (newPicks != null) {
+            for (CheckPick pick : newPicks) {
+                applyPick(person, competencies, pick, defaultTrainer, defaultDate, null, actor);
+            }
+        }
+        return finish(person, competencies, tm1Before, tm2Before);
+    }
+
+    @Transactional
     public void confirmAward(long unitId, long personId, TrainingLevel level) {
         Person person = personalService.writablePersonForTraining(personId);
         assertUnit(person, unitId);

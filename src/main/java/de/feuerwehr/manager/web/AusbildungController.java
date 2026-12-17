@@ -77,6 +77,7 @@ public class AusbildungController {
     public String person(
             @AuthenticationPrincipal AppUserDetails actor,
             @RequestParam(name = "unit", required = false) Long unitId,
+            @RequestParam(name = "bearbeiten", defaultValue = "false") boolean bearbeiten,
             @PathVariable long personId,
             Model model,
             RedirectAttributes redirectAttributes) {
@@ -86,7 +87,10 @@ public class AusbildungController {
             AusbildungService.PersonPage page = ausbildungService.personPage(unit.getId(), personId);
             model.addAttribute("unitId", unit.getId());
             model.addAttribute("page", page);
+            boolean canCorrect = canCorrect(actor, unit.getId());
             model.addAttribute("canWrite", canWrite(actor, unit.getId()));
+            model.addAttribute("canCorrect", canCorrect);
+            model.addAttribute("editing", bearbeiten && canCorrect);
             model.addAttribute("unitPersons", personalService.listSelectablePersons(unit.getId()));
             model.addAttribute("today", LocalDate.now());
             model.addAttribute("promptReturn", "/ausbildung/personen/" + personId + "?unit=" + unit.getId());
@@ -124,26 +128,48 @@ public class AusbildungController {
             @RequestParam long unit,
             @PathVariable long personId,
             @RequestParam(name = "competencyId", required = false) List<Long> competencyIds,
+            @RequestParam(name = "editMode", defaultValue = "false") boolean editMode,
+            @RequestParam(name = "keep", required = false) List<Long> keepIds,
             @RequestParam(required = false) String trainerName,
-            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate achievedOn,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate achievedOn,
             @RequestParam(name = "reportId", required = false) Long reportId,
+            @RequestParam Map<String, String> params,
             RedirectAttributes redirectAttributes) {
         try {
             Unit resolved = resolve(actor, unit);
-            requireWrite(actor, resolved.getId());
-            List<CheckPick> picks = new ArrayList<>();
-            if (competencyIds != null) {
-                for (Long competencyId : competencyIds) {
-                    if (competencyId != null) {
-                        picks.add(new CheckPick(competencyId, null, null));
+            List<AwardPrompt> prompts;
+            if (editMode) {
+                requireCorrect(actor, resolved.getId());
+                Map<Long, String> trainers = new LinkedHashMap<>();
+                Map<Long, LocalDate> dates = new LinkedHashMap<>();
+                if (keepIds != null) {
+                    for (Long id : keepIds) {
+                        if (id == null) {
+                            continue;
+                        }
+                        trainers.put(id, blankToNull(params.get("trainer-" + id)));
+                        String rawDate = params.get("date-" + id);
+                        dates.put(id, rawDate == null || rawDate.isBlank() ? null : LocalDate.parse(rawDate));
                     }
                 }
+                prompts = ausbildungService.revisePerson(
+                        resolved.getId(),
+                        personId,
+                        keepIds,
+                        trainers,
+                        dates,
+                        toPicks(competencyIds),
+                        trainerName,
+                        achievedOn,
+                        actor);
+            } else {
+                requireWrite(actor, resolved.getId());
+                prompts = ausbildungService.savePersonChecks(
+                        resolved.getId(), personId, toPicks(competencyIds), trainerName, achievedOn, reportId, actor);
             }
-            List<AwardPrompt> prompts = ausbildungService.savePersonChecks(
-                    resolved.getId(), personId, picks, trainerName, achievedOn, reportId, actor);
             flashPrompts(redirectAttributes, prompts, "Kompetenzen wurden gespeichert.");
             return "redirect:/ausbildung/personen/" + personId + "?unit=" + resolved.getId();
-        } catch (IllegalArgumentException e) {
+        } catch (IllegalArgumentException | java.time.format.DateTimeParseException e) {
             redirectAttributes.addFlashAttribute("error", e.getMessage());
             return "redirect:/ausbildung/personen/" + personId + "?unit=" + unit;
         }
@@ -158,7 +184,7 @@ public class AusbildungController {
             RedirectAttributes redirectAttributes) {
         try {
             Unit resolved = resolve(actor, unit);
-            requireWrite(actor, resolved.getId());
+            requireCorrect(actor, resolved.getId());
             ausbildungService.removeAchievement(resolved.getId(), personId, achievementId);
             redirectAttributes.addFlashAttribute("saved", true);
             redirectAttributes.addFlashAttribute("message", "Nachweis wurde entfernt.");
@@ -386,6 +412,27 @@ public class AusbildungController {
 
     private boolean canWrite(AppUserDetails actor, long unitId) {
         return userPermissionService.hasPermission(actor, unitId, "ausbildung.write");
+    }
+
+    private boolean canCorrect(AppUserDetails actor, long unitId) {
+        return userPermissionService.hasPermission(actor, unitId, "ausbildung.correct");
+    }
+
+    private void requireCorrect(AppUserDetails actor, long unitId) {
+        userPermissionService.requirePermission(actor, unitId, "ausbildung.correct");
+    }
+
+    private static List<CheckPick> toPicks(List<Long> competencyIds) {
+        List<CheckPick> picks = new ArrayList<>();
+        if (competencyIds == null) {
+            return picks;
+        }
+        for (Long competencyId : competencyIds) {
+            if (competencyId != null) {
+                picks.add(new CheckPick(competencyId, null, null));
+            }
+        }
+        return picks;
     }
 
     private static String blankToNull(String value) {
