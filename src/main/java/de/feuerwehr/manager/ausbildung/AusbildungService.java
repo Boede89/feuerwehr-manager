@@ -177,8 +177,7 @@ public class AusbildungService {
             List<PersonCourseCompletion> courses = coursesOf(person, completions);
             LevelState tm1 = levelState(competencies, own, courses, settings, TrainingLevel.TM1);
             LevelState tm2 = levelState(competencies, own, courses, settings, TrainingLevel.TM2);
-            boolean alreadyOnFile = tm1.courseOnFile() || tm2.courseOnFile();
-            boolean open = !alreadyOnFile && (levelOpen(tm1) || levelOpen(tm2));
+            boolean open = levelOpen(tm1) || levelOpen(tm2);
             if (!onlyOpen || open) {
                 rows.add(new OverviewRow(person.getId(), person.displayName(), tm1, tm2));
             }
@@ -356,11 +355,6 @@ public class AusbildungService {
             List<PersonCourseCompletion> completions = completionRepository.findByPersonId(person.getId());
             if (completions.isEmpty() && person.getProductionSourceId() != null) {
                 completions = completionRepository.findByPersonId(person.getProductionSourceId());
-            }
-            LevelState tm1 = levelState(competencies, achievements, completions, settings, TrainingLevel.TM1);
-            LevelState tm2 = levelState(competencies, achievements, completions, settings, TrainingLevel.TM2);
-            if (tm1.courseOnFile() || tm2.courseOnFile()) {
-                continue;
             }
             List<SectionLines> open = openSections(competencies, achievements, completions, settings);
             if (!open.isEmpty()) {

@@ -5,7 +5,7 @@
   <div class="page-header page-header--toolbar">
     <div>
       <h2>Ausbildung</h2>
-      <p th:if="${!showAll}">Nur Personen ohne Grundlagenausbildung Basis und ohne Aufbau in der Personalakte</p>
+      <p th:if="${!showAll}">Personen, bei denen die Grundlagenausbildung Basis oder der Aufbau noch fehlt</p>
       <p th:if="${showAll}">Alle aktiven Personen</p>
       <p class="hint" th:if="${!coursesAssigned}">In den Moduleinstellungen ist noch kein Lehrgang zugeordnet. Erkannt werden dann nur Lehrgänge, deren Name TM1, TM2, Truppmann 1/2 oder Grundlagenausbildung Basis/Aufbau enthält.</p>
     </div>
