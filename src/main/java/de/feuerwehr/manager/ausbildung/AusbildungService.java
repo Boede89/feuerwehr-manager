@@ -2,10 +2,8 @@ package de.feuerwehr.manager.ausbildung;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import de.feuerwehr.manager.berichte.AttendancePersonStatus;
+import de.feuerwehr.manager.berichte.AnwesenheitslisteService;
 import de.feuerwehr.manager.berichte.AttendanceReport;
-import de.feuerwehr.manager.berichte.AttendanceReportPersonnel;
-import de.feuerwehr.manager.berichte.AttendanceReportPersonnelRepository;
 import de.feuerwehr.manager.berichte.AttendanceReportRepository;
 import de.feuerwehr.manager.personal.Course;
 import de.feuerwehr.manager.personal.CourseRepository;
@@ -50,7 +48,7 @@ public class AusbildungService {
     private final TrainingAwardDecisionRepository decisionRepository;
     private final UnitTrainingSettingsRepository settingsRepository;
     private final AttendanceReportRepository attendanceReportRepository;
-    private final AttendanceReportPersonnelRepository personnelRepository;
+    private final AnwesenheitslisteService anwesenheitslisteService;
     private final PersonCourseCompletionRepository completionRepository;
     private final CourseRepository courseRepository;
     private final PersonalService personalService;
@@ -338,16 +336,18 @@ public class AusbildungService {
     public DienstPage dienstPage(long unitId, long reportId) {
         AttendanceReport report = requireReport(unitId, reportId);
         if (!supports(report)) {
-            throw new IllegalArgumentException("Kompetenzen lassen sich hier nur für Übungsdienste und Sonderdienste erfassen.");
+            throw new IllegalArgumentException("Kompetenzen lassen sich hier nur für Übungsdienste, Sonderdienste und Sonstiges erfassen.");
         }
         List<TrainingCompetency> competencies = activeCompetencies(unitId);
         UnitTrainingSettings settings = ensureSettings(unitId);
         List<DienstPerson> persons = new ArrayList<>();
-        for (AttendanceReportPersonnel row : personnelRepository.findByReportId(reportId)) {
-            if (row.getAttendanceStatus() != AttendancePersonStatus.PRESENT || row.getPerson() == null) {
+        for (Long personId : anwesenheitslisteService.presentPersonIds(unitId, reportId)) {
+            Person person;
+            try {
+                person = personalService.requirePerson(personId);
+            } catch (IllegalArgumentException e) {
                 continue;
             }
-            Person person = personalService.requirePerson(row.getPerson().getId());
             if (person.getAnonymizedAt() != null) {
                 continue;
             }
@@ -816,7 +816,9 @@ public class AusbildungService {
 
     private static boolean supports(AttendanceReport report) {
         TermineCategory category = report.getTerminCategory();
-        return category == TermineCategory.DIENSTPLAN || category == TermineCategory.SONDERDIENST;
+        return category == TermineCategory.DIENSTPLAN
+                || category == TermineCategory.SONDERDIENST
+                || category == TermineCategory.SONSTIGES;
     }
 
     private static boolean levelOpen(LevelState state) {

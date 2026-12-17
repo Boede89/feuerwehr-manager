@@ -1213,11 +1213,10 @@ public class AnwesenheitslisteService {
                 continue;
             }
             if (person.getAnonymizedAt() == null) {
-                var active = personRepository.findActiveById(personId, includeTestReports());
-                if (active.isEmpty()) {
+                person = resolveAttendancePerson(personId);
+                if (person == null) {
                     continue;
                 }
-                person = active.get();
             }
             AttendanceReportPersonnel row = new AttendanceReportPersonnel();
             row.setAttendanceReport(report);
@@ -1245,9 +1244,10 @@ public class AnwesenheitslisteService {
             entity.setAttendanceStatus(row.status() != null ? row.status() : AttendancePersonStatus.PRESENT);
             entity.setSortOrder(order++);
             if (row.personId() != null && row.personId() > 0) {
-                personRepository
-                        .findActiveById(row.personId(), includeTestReports())
-                        .ifPresent(entity::setPerson);
+                Person person = resolveAttendancePerson(row.personId());
+                if (person != null) {
+                    entity.setPerson(person);
+                }
             }
             attendanceReportPersonnelRepository.save(entity);
         }
@@ -1326,6 +1326,27 @@ public class AnwesenheitslisteService {
         if (testModeService.isEnabled() && !report.isTestData()) {
             throw new IllegalArgumentException("Im Testmodus können nur Test-Anwesenheitslisten bearbeitet werden.");
         }
+    }
+
+    /**
+     * Im Testmodus bleiben ausgewählte Produktivpersonen gültig, auch wenn noch keine Schattenkopie existiert.
+     */
+    private Person resolveAttendancePerson(long personId) {
+        if (personId <= 0) {
+            return null;
+        }
+        if (!testModeService.isEnabled()) {
+            return personRepository.findActiveById(personId, false).orElse(null);
+        }
+        Person testRow = personRepository.findActiveById(personId, true).orElse(null);
+        if (testRow != null) {
+            return testRow;
+        }
+        Person production = personRepository.findActiveById(personId, false).orElse(null);
+        if (production == null) {
+            return null;
+        }
+        return personRepository.findShadowByProductionSourceId(production.getId()).orElse(production);
     }
 
     private boolean includeTestReports() {
