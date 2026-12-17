@@ -194,6 +194,9 @@ public class WebUiAdvice {
         if (path.startsWith("/personal")) {
             return "personal";
         }
+        if (path.startsWith("/ausbildung")) {
+            return "ausbildung";
+        }
         if (path.startsWith("/atemschutz")) {
             return "atemschutz";
         }

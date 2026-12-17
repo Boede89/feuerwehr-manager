@@ -38,4 +38,8 @@ public class PersonCourseCompletion {
 
     @Column(name = "completed_on")
     private LocalDate completedOn;
+
+    /** Gesetzt, wenn die Ausbildung den Lehrgang nach Bestätigung eingetragen hat. */
+    @Column(name = "training_awarded_level", length = 8)
+    private String trainingAwardedLevel;
 }

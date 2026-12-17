@@ -38,6 +38,10 @@
     <a class="topnav__item topnav__item--personal" th:if="${navPersonal == 'link'}"
        th:classappend="${activeNav == 'personal'} ? ' active' : ''"
        th:href="@{/personal(unit=${unitId})}">Personal</a>
+    <a class="topnav__item" th:if="${navAusbildung == 'link'}"
+       th:classappend="${activeNav == 'ausbildung'} ? ' active' : ''"
+       th:href="@{/ausbildung(unit=${unitId})}">Ausbildung</a>
+    <span class="topnav__item topnav__item--soon" th:if="${navAusbildung == 'soon'}" title="Modul folgt später">Ausbildung</span>
     <a class="topnav__item" th:if="${navAtemschutz == 'link'}"
        th:classappend="${activeNav == 'atemschutz'} ? ' active' : ''"
        th:href="@{/atemschutz(unit=${unitId})}">Atemschutz</a>

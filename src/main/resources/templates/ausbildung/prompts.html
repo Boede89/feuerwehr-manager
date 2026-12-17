@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<div th:fragment="prompts" th:if="${awardPrompts != null}" class="card mt-md">
+  <div class="card__header">Lehrgang in die Personalakte übernehmen?</div>
+  <div class="card__body">
+    <div th:each="prompt : ${awardPrompts}" class="training-prompt">
+      <p th:if="${prompt.courseName != null}">
+        <strong th:text="${prompt.personName}">Name</strong>:
+        Alle Kompetenzen für <span th:text="${prompt.levelLabel}">TM1</span> sind erfüllt.
+        Soll <strong th:text="${prompt.courseName}">Lehrgang</strong> in die Personalakte übernommen werden?
+      </p>
+      <p th:if="${prompt.courseName == null}">
+        <strong th:text="${prompt.personName}">Name</strong>:
+        Alle Kompetenzen für <span th:text="${prompt.levelLabel}">TM1</span> sind erfüllt.
+        Der passende Lehrgang ist in den Einstellungen noch nicht zugeordnet.
+      </p>
+      <form th:if="${prompt.courseName != null}" method="post" th:action="@{/ausbildung/uebernehmen}">
+        <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+        <input type="hidden" name="unit" th:value="${unitId}"/>
+        <input type="hidden" name="personId" th:value="${prompt.personId}"/>
+        <input type="hidden" name="level" th:value="${prompt.level}"/>
+        <input type="hidden" name="returnTo" th:value="${promptReturn}"/>
+        <button type="submit" class="btn btn--primary btn--sm">Ja, übernehmen</button>
+      </form>
+    </div>
+  </div>
+</div>
+</body>
+</html>

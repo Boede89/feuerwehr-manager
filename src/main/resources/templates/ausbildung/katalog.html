@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="de" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: layout('Kompetenzen', ~{::main})}">
+<main>
+  <div class="page-header page-header--toolbar">
+    <div>
+      <a class="btn btn--outline btn--sm page-back" th:href="@{/ausbildung(unit=${unitId})}">← Ausbildung</a>
+      <h2>Kompetenzen</h2>
+      <p>Heftvorgaben und eigene Ergänzungen</p>
+    </div>
+  </div>
+  <div th:replace="~{fragments/flash-messages :: alerts}"></div>
+
+  <form method="post" th:action="@{/ausbildung/katalog}" class="card mt-md">
+    <div class="card__header">Kompetenz hinzufügen</div>
+    <div class="card__body form-grid form-grid--2">
+      <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+      <input type="hidden" name="unit" th:value="${unitId}"/>
+      <div class="form-group">
+        <label for="level">Stufe</label>
+        <select id="level" name="level">
+          <option th:each="level : ${levels}" th:value="${level}" th:text="${level.label()}">TM1</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label for="sectionKey">Vorhandener Abschnitt</label>
+        <select id="sectionKey" name="sectionKey">
+          <option value="">Neuer Abschnitt</option>
+          <option th:each="section : ${sections}"
+                  th:value="${section.level.name() + '|' + section.key}"
+                  th:text="${section.level.label() + ' · ' + section.title}">Abschnitt</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label for="newSectionTitle">Neuer Abschnitt</label>
+        <input id="newSectionTitle" name="newSectionTitle" maxlength="160"/>
+      </div>
+      <div class="form-group">
+        <label for="itemNumber">Nummer</label>
+        <input id="itemNumber" name="itemNumber" type="number" min="1"/>
+      </div>
+      <div class="form-group form-group--full">
+        <label for="title">Text</label>
+        <textarea id="title" name="title" required rows="3"></textarea>
+      </div>
+      <div class="form-group--full">
+        <button type="submit" class="btn btn--primary">Anlegen</button>
+      </div>
+    </div>
+  </form>
+
+  <section class="card mt-md" th:each="row : ${competencies}">
+    <form method="post" th:action="@{/ausbildung/katalog/{id}(id=${row.id})}" class="card__body">
+      <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+      <input type="hidden" name="unit" th:value="${unitId}"/>
+      <p class="text-subtle text-xs" th:text="${row.level.label() + ' · ' + row.sectionTitle + (row.itemNumber != null ? ' · ' + row.itemNumber : '')}">Stufe</p>
+      <div class="form-group">
+        <textarea name="title" rows="2" required th:text="${row.title}">Text</textarea>
+      </div>
+      <label class="mt-sm">
+        <input type="checkbox" name="active" value="true" th:checked="${row.active}"/>
+        aktiv
+      </label>
+      <div class="mt-sm">
+        <button type="submit" class="btn btn--outline btn--sm">Speichern</button>
+      </div>
+    </form>
+  </section>
+</main>
+</html>

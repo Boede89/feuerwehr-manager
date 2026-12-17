@@ -1,5 +1,6 @@
 package de.feuerwehr.manager.personal;
 
+import java.util.Collection;
 import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -17,6 +18,14 @@ public interface PersonCourseCompletionRepository extends JpaRepository<PersonCo
     List<PersonCourseCompletion> findByPersonId(@Param("personId") long personId);
 
     boolean existsByPersonIdAndCourseId(long personId, long courseId);
+
+    @Query("""
+            SELECT c FROM PersonCourseCompletion c
+            JOIN FETCH c.person
+            JOIN FETCH c.course
+            WHERE c.person.id IN :personIds
+            """)
+    List<PersonCourseCompletion> findByPersonIdIn(@Param("personIds") Collection<Long> personIds);
 
     @Query("SELECT DISTINCT c.person.id FROM PersonCourseCompletion c WHERE c.course.id = :courseId")
     List<Long> findPersonIdsByCourseId(@Param("courseId") long courseId);

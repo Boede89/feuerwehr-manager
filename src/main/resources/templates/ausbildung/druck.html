@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="de" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8"/>
+  <title>Ausbildungsnachweis</title>
+  <th:block th:replace="~{fragments/atemschutz-print-header :: styles}"></th:block>
+</head>
+<body>
+  <th:block th:replace="~{fragments/atemschutz-print-header :: header}"></th:block>
+  <table class="summary-grid">
+    <tr>
+      <td>
+        <span class="summary-label">TM1</span>
+        <strong th:text="${page.tm1.percent + ' % (' + page.tm1.done + '/' + page.tm1.total + ')'}">0 %</strong>
+      </td>
+      <td>
+        <span class="summary-label">TM2</span>
+        <strong th:text="${page.tm2.percent + ' % (' + page.tm2.done + '/' + page.tm2.total + ')'}">0 %</strong>
+      </td>
+    </tr>
+  </table>
+  <div th:each="section : ${page.sections}">
+    <h2 th:text="${section.level.label() + ' · ' + section.title}">Abschnitt</h2>
+    <table>
+      <thead>
+      <tr>
+        <th>Nr.</th>
+        <th>Kompetenz</th>
+        <th>Erfüllt</th>
+        <th>Ausbilder</th>
+        <th>Datum</th>
+      </tr>
+      </thead>
+      <tbody>
+      <tr th:each="line : ${section.lines}">
+        <td th:text="${line.number != null ? line.number : ''}">1</td>
+        <td th:text="${line.title}">Text</td>
+        <td th:text="${line.satisfied ? 'ja' : 'nein'}">nein</td>
+        <td th:text="${line.trainerName != null ? line.trainerName : ''}"></td>
+        <td th:text="${line.achievedOn != null ? line.achievedOn : ''}"></td>
+      </tr>
+      </tbody>
+    </table>
+  </div>
+</body>
+</html>

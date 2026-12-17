@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="de" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: layout('Ausbildung', ~{::main})}">
+<main>
+  <div class="page-header page-header--toolbar">
+    <div>
+      <h2>Ausbildung</h2>
+      <p>Grundausbildung TM1 und TM2</p>
+    </div>
+    <div class="toolbar-actions">
+      <a class="btn btn--outline btn--sm" th:if="${canWrite}"
+         th:href="@{/ausbildung/katalog(unit=${unitId})}">Kompetenzen</a>
+      <a class="btn btn--outline btn--sm"
+         th:href="@{/ausbildung(unit=${unitId}, alle=${!showAll})}"
+         th:text="${showAll} ? 'Nur offene' : 'Alle aktiven'">Alle aktiven</a>
+    </div>
+  </div>
+  <div th:replace="~{fragments/flash-messages :: alerts}"></div>
+  <div th:replace="~{ausbildung/prompts :: prompts}"></div>
+
+  <div class="card mt-md">
+    <div class="card__body card__body--flush">
+      <table class="data-table" th:if="${!rows.isEmpty()}">
+        <thead>
+        <tr>
+          <th>Person</th>
+          <th>TM1</th>
+          <th>TM2</th>
+          <th>Offen</th>
+        </tr>
+        </thead>
+        <tbody>
+        <tr th:each="row : ${rows}">
+          <td>
+            <a th:href="@{/ausbildung/personen/{id}(id=${row.personId}, unit=${unitId})}"
+               th:text="${row.name}">Name</a>
+          </td>
+          <td>
+            <div class="training-meter" th:attr="data-percent=${row.tm1.percent}">
+              <span th:style="${'width:' + row.tm1.percent + '%'}"></span>
+            </div>
+            <span th:text="${row.tm1.percent + ' % · ' + row.tm1.done + '/' + row.tm1.total}">0 %</span>
+            <span class="text-subtle text-xs" th:if="${row.tm1.courseOnFile}"> · Lehrgang in der Akte</span>
+          </td>
+          <td>
+            <div class="training-meter">
+              <span th:style="${'width:' + row.tm2.percent + '%'}"></span>
+            </div>
+            <span th:text="${row.tm2.percent + ' % · ' + row.tm2.done + '/' + row.tm2.total}">0 %</span>
+            <span class="text-subtle text-xs" th:if="${row.tm2.courseOnFile}"> · Lehrgang in der Akte</span>
+          </td>
+          <td th:text="${(row.tm1.total - row.tm1.done) + (row.tm2.total - row.tm2.done)}">0</td>
+        </tr>
+        </tbody>
+      </table>
+      <p class="hint hint--pad" th:if="${rows.isEmpty()}">Keine Personen in dieser Ansicht.</p>
+    </div>
+  </div>
+</main>
+</html>

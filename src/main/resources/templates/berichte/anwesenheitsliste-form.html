@@ -47,6 +47,8 @@
                th:value="@{/berichte/anwesenheitslisten/{id}/bearbeiten(id=${report.id}, unit=${unitId})}"/>
         <button type="submit" class="btn btn--outline">Drucken</button>
       </form>
+      <a class="btn btn--outline" th:if="${canCaptureCompetencies}"
+         th:href="@{/ausbildung/dienst/{id}(id=${report.id}, unit=${unitId})}">Kompetenzen erfassen</a>
       <button type="submit" class="btn btn--primary" form="anwesenheitsliste-form">Speichern</button>
       <button type="button" class="btn btn--primary btn--success" id="btn-anwesenheit-save-release"
               th:if="${formMode != 'view' and canApprove and (report == null or report.status.name() == 'ENTWURF')}"

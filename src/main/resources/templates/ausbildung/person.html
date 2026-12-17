@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="de" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: layout(${pageTitle}, ~{::main})}">
+<main>
+  <div class="page-header page-header--toolbar">
+    <div>
+      <a class="btn btn--outline btn--sm page-back" th:href="@{/ausbildung(unit=${unitId})}">← Ausbildung</a>
+      <h2 th:text="${page.person.displayName()}">Name</h2>
+      <p>
+        TM1 <strong th:text="${page.tm1.percent + ' %'}">0 %</strong>
+        · TM2 <strong th:text="${page.tm2.percent + ' %'}">0 %</strong>
+      </p>
+    </div>
+    <div class="toolbar-actions">
+      <a class="btn btn--outline btn--sm"
+         th:href="@{/ausbildung/personen/{id}/pdf(id=${page.person.id}, unit=${unitId})}">Drucken</a>
+    </div>
+  </div>
+  <div th:replace="~{fragments/flash-messages :: alerts}"></div>
+  <div class="card mt-md" th:if="${canWrite and (page.offerTm1 or page.offerTm2 or page.tm1NeedsMapping or page.tm2NeedsMapping)}">
+    <div class="card__body">
+      <form th:if="${page.offerTm1}" method="post" th:action="@{/ausbildung/uebernehmen}" class="training-prompt">
+        <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+        <input type="hidden" name="unit" th:value="${unitId}"/>
+        <input type="hidden" name="personId" th:value="${page.person.id}"/>
+        <input type="hidden" name="level" value="TM1"/>
+        <input type="hidden" name="returnTo" th:value="${'/ausbildung/personen/' + page.person.id + '?unit=' + unitId}"/>
+        <p>TM1 ist vollständig. <span th:text="${page.tm1.courseName}">Lehrgang</span> in die Personalakte übernehmen?</p>
+        <button type="submit" class="btn btn--primary btn--sm">Ja, übernehmen</button>
+      </form>
+      <p th:if="${page.tm1NeedsMapping}">TM1 ist vollständig. Der Lehrgang ist in den Einstellungen noch nicht zugeordnet.</p>
+      <form th:if="${page.offerTm2}" method="post" th:action="@{/ausbildung/uebernehmen}" class="training-prompt">
+        <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+        <input type="hidden" name="unit" th:value="${unitId}"/>
+        <input type="hidden" name="personId" th:value="${page.person.id}"/>
+        <input type="hidden" name="level" value="TM2"/>
+        <input type="hidden" name="returnTo" th:value="${'/ausbildung/personen/' + page.person.id + '?unit=' + unitId}"/>
+        <p>TM2 ist vollständig. <span th:text="${page.tm2.courseName}">Lehrgang</span> in die Personalakte übernehmen?</p>
+        <button type="submit" class="btn btn--primary btn--sm">Ja, übernehmen</button>
+      </form>
+      <p th:if="${page.tm2NeedsMapping}">TM2 ist vollständig. Der Lehrgang ist in den Einstellungen noch nicht zugeordnet.</p>
+    </div>
+  </div>
+
+  <form id="person-checks" th:if="${canWrite}" method="post"
+        th:action="@{/ausbildung/personen/{id}(id=${page.person.id})}"
+        class="card mt-md">
+    <div class="card__header">Kompetenzen ohne Dienst abhaken</div>
+    <div class="card__body form-grid form-grid--2">
+      <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+      <input type="hidden" name="unit" th:value="${unitId}"/>
+      <div class="form-group">
+        <label for="trainerName">Ausbilder</label>
+        <input id="trainerName" name="trainerName" required maxlength="255"/>
+      </div>
+      <div class="form-group">
+        <label for="achievedOn">Datum</label>
+        <input id="achievedOn" name="achievedOn" type="date" required th:value="${today}"/>
+      </div>
+      <p class="hint form-group--full">Gilt für alle neu gesetzten Haken. Einzelne Zeilen können unten zusätzlich gewählt werden.</p>
+      <div class="form-group--full">
+        <button type="submit" class="btn btn--primary">Ausgewählte speichern</button>
+      </div>
+    </div>
+  </form>
+
+  <section class="card mt-md" th:each="section : ${page.sections}">
+    <div class="card__header">
+      <span th:text="${section.level.label()}">TM1</span>
+      · <span th:text="${section.title}">Abschnitt</span>
+    </div>
+    <div class="card__body card__body--flush">
+      <table class="data-table">
+        <thead>
+        <tr>
+          <th th:if="${canWrite}"></th>
+          <th>Nr.</th>
+          <th>Kompetenz</th>
+          <th>Ausbilder</th>
+          <th>Datum</th>
+          <th>Dienst</th>
+          <th th:if="${canWrite}"></th>
+        </tr>
+        </thead>
+        <tbody>
+        <tr th:each="line : ${section.lines}">
+          <td th:if="${canWrite}">
+            <input th:if="${!line.satisfied}" type="checkbox" name="competencyId" th:value="${line.id}" form="person-checks"/>
+          </td>
+          <td th:text="${line.number != null ? line.number : '–'}">1</td>
+          <td>
+            <span th:text="${line.title}">Text</span>
+            <span class="text-subtle text-xs" th:if="${line.waiver}"> · Nachweis für den Abschnitt</span>
+            <span class="text-subtle text-xs" th:if="${line.satisfiedByWaiver}"> · über Nachweis erfüllt</span>
+          </td>
+          <td th:text="${line.trainerName != null ? line.trainerName : '–'}">–</td>
+          <td th:text="${line.achievedOn != null ? line.achievedOn : '–'}">–</td>
+          <td>
+            <a th:if="${line.reportId != null}"
+               th:href="@{/berichte/anwesenheitslisten/{id}(id=${line.reportId}, unit=${unitId})}"
+               th:text="${line.reportLabel}">Dienst</a>
+            <span th:if="${line.reportId == null}" th:text="${line.reportLabel != null ? line.reportLabel : '–'}">–</span>
+          </td>
+          <td th:if="${canWrite}">
+            <form th:if="${line.achievementId != null}" method="post"
+                  th:action="@{/ausbildung/personen/{personId}/nachweise/{id}/entfernen(personId=${page.person.id}, id=${line.achievementId})}">
+              <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+              <input type="hidden" name="unit" th:value="${unitId}"/>
+              <button type="submit" class="btn btn--outline btn--sm">Entfernen</button>
+            </form>
+          </td>
+        </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</main>
+</html>

@@ -10939,3 +10939,20 @@ body.uvv-runner-open {
   font-size: 0.75rem;
   color: var(--text-muted);
 }
+
+.training-meter {
+  height: 6px;
+  background: var(--border);
+  border-radius: 999px;
+  overflow: hidden;
+  margin-bottom: 4px;
+  max-width: 140px;
+}
+.training-meter > span {
+  display: block;
+  height: 100%;
+  background: var(--accent, #c2410c);
+}
+.training-prompt + .training-prompt {
+  margin-top: 12px;
+}

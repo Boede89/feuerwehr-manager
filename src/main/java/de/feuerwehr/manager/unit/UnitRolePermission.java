@@ -13,6 +13,7 @@ public final class UnitRolePermission {
 
     private static final List<RoleModuleDefinition> MODULES = List.of(
             module(AppModule.PERSONAL, RolePermissionLevel.READ, RolePermissionLevel.WRITE),
+            module(AppModule.AUSBILDUNG, RolePermissionLevel.READ, RolePermissionLevel.WRITE),
             module(AppModule.RESERVIERUNGEN, RolePermissionLevel.READ, RolePermissionLevel.WRITE),
             module(AppModule.ATEMSCHUTZ, RolePermissionLevel.READ, RolePermissionLevel.WRITE),
             module(AppModule.BERICHTE, RolePermissionLevel.READ, RolePermissionLevel.WRITE, RolePermissionLevel.APPROVE),

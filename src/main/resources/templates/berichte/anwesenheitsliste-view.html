@@ -23,6 +23,8 @@
         ${unitId},
         @{/berichte/anwesenheitslisten/{id}(id=${report.id}, unit=${unitId})}
       )}"></th:block>
+      <a class="btn btn--outline" th:if="${canCaptureCompetencies}"
+         th:href="@{/ausbildung/dienst/{id}(id=${report.id}, unit=${unitId})}">Kompetenzen erfassen</a>
       <a class="btn btn--primary" th:if="${canEditReport}"
          th:href="@{/berichte/anwesenheitslisten/{id}/bearbeiten(id=${report.id},unit=${unitId})}">Bearbeiten</a>
       <form th:if="${canRelease}" method="post"

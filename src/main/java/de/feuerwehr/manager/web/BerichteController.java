@@ -1,5 +1,6 @@
 package de.feuerwehr.manager.web;
 
+import de.feuerwehr.manager.ausbildung.AusbildungService;
 import de.feuerwehr.manager.berichte.AnwesenheitslisteAccess;
 import de.feuerwehr.manager.berichte.AnwesenheitslisteListResponse;
 import de.feuerwehr.manager.berichte.AnwesenheitFormBundle;
@@ -104,6 +105,7 @@ public class BerichteController {
     private final BerichteSettingsService berichteSettingsService;
     private final AtemschutzService atemschutzService;
     private final FormOnceTokenService formOnceTokenService;
+    private final AusbildungService ausbildungService;
 
     @GetMapping
     public String index(
@@ -759,6 +761,7 @@ public class BerichteController {
             model.addAttribute("canRelease", AnwesenheitslisteAccess.canRelease(report, canApprove, actor));
             model.addAttribute("canArchive", AnwesenheitslisteAccess.canArchive(report, canApprove, actor));
             model.addAttribute("canDeleteReport", AnwesenheitslisteAccess.canDelete(report, actor, canApprove));
+            model.addAttribute("canCaptureCompetencies", ausbildungService.canCapture(actor, unit.getId(), report.getId()));
             String safeReturn = sanitizeReturnUrl(returnUrl);
             model.addAttribute("anwesenheitListPath", safeReturn);
             model.addAttribute("backUrl", buildBackUrl(safeReturn, unit.getId()));
@@ -799,6 +802,7 @@ public class BerichteController {
             model.addAttribute("canApprove", canApprove);
             model.addAttribute("canDeleteReport", AnwesenheitslisteAccess.canDelete(report, actor, canApprove));
             model.addAttribute("canArchive", AnwesenheitslisteAccess.canArchive(report, canApprove, actor));
+            model.addAttribute("canCaptureCompetencies", ausbildungService.canCapture(actor, unit.getId(), report.getId()));
             model.addAttribute("pageTitle", "Anwesenheitsliste bearbeiten");
             model.addAttribute(
                     "pageSubtitle",
@@ -865,7 +869,7 @@ public class BerichteController {
                 redirectAttributes.addFlashAttribute("saved", true);
                 redirectAttributes.addFlashAttribute("message", "Anwesenheitsliste wurde gespeichert.");
             }
-            return redirectBerichte(unit.getId(), "anwesenheit");
+            return redirectAfterAnwesenheitSave(unit.getId(), saved.getId(), actor, redirectAttributes);
         } catch (IllegalArgumentException e) {
             redirectAttributes.addFlashAttribute("error", e.getMessage());
             return redirectBerichte(unitId, "anwesenheit");
@@ -913,7 +917,7 @@ public class BerichteController {
                 redirectAttributes.addFlashAttribute("saved", true);
                 redirectAttributes.addFlashAttribute("message", "Anwesenheitsliste wurde aktualisiert.");
             }
-            return redirectBerichte(unit.getId(), "anwesenheit");
+            return redirectAfterAnwesenheitSave(unit.getId(), id, actor, redirectAttributes);
         } catch (IllegalArgumentException e) {
             redirectAttributes.addFlashAttribute("error", e.getMessage());
             return redirectBerichte(unitId, "anwesenheit");
@@ -2002,6 +2006,23 @@ public class BerichteController {
             path.append("&status=").append(status.name());
         }
         return path.toString();
+    }
+
+    private String redirectAfterAnwesenheitSave(
+            long unitId, long reportId, AppUserDetails actor, RedirectAttributes redirectAttributes) {
+        String path = ausbildungService.checkoffPath(actor, unitId, reportId);
+        if (path != null) {
+            redirectAttributes.addFlashAttribute("saved", true);
+            return "redirect:" + path;
+        }
+        if (ausbildungService.shouldHintAusbildung(actor, unitId, reportId)) {
+            Object message = redirectAttributes.getFlashAttributes().get("message");
+            String base = message == null ? "Anwesenheitsliste wurde gespeichert." : message.toString();
+            redirectAttributes.addFlashAttribute(
+                    "message", base + " Kompetenzen können im Modul Ausbildung erfasst werden.");
+            redirectAttributes.addFlashAttribute("saved", true);
+        }
+        return redirectBerichte(unitId, "anwesenheit");
     }
 
     private static String redirectHome(Long unitId) {

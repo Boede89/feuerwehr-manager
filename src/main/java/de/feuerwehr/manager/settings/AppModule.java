@@ -3,6 +3,7 @@ package de.feuerwehr.manager.settings;
 /** Aktivierbare Navigations-Module (Top-Leiste). */
 public enum AppModule {
     PERSONAL("personal", "Personal", "Mitgliederverwaltung", "👥", true),
+    AUSBILDUNG("ausbildung", "Ausbildung", "Grundausbildung TM1 und TM2", "🎓", true),
     RESERVIERUNGEN("reservierungen", "Reservierungen", "Fahrzeug- und Raumreservierungen", "🚒", true),
     ATEMSCHUTZ("atemschutz", "Atemschutz", "Tauglichkeiten und Nachweise", "🛡️", true),
     BERICHTE("berichte", "Berichte", "Einsatz- und Dienstberichte", "📋", true),

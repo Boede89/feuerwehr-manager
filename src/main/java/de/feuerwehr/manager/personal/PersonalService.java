@@ -1,5 +1,7 @@
 package de.feuerwehr.manager.personal;
 
+import de.feuerwehr.manager.ausbildung.TrainingAchievement;
+import de.feuerwehr.manager.ausbildung.TrainingAchievementRepository;
 import de.feuerwehr.manager.mail.AccountMailService;
 import de.feuerwehr.manager.mediathek.MediathekFolderAclRepository;
 import de.feuerwehr.manager.settings.TestModeService;
@@ -49,6 +51,7 @@ public class PersonalService {
     private final UnitRoleService unitRoleService;
     private final TestModeService testModeService;
     private final MediathekFolderAclRepository mediathekFolderAclRepository;
+    private final TrainingAchievementRepository trainingAchievementRepository;
 
     private static final SecureRandom LOGIN_PASSWORD_RANDOM = new SecureRandom();
 
@@ -527,6 +530,48 @@ public class PersonalService {
         }
     }
 
+    /** Im Testmodus die beschreibbare Person, inklusive Schattenkopie. */
+    @Transactional
+    public Person writablePersonForTraining(long personId) {
+        return writablePerson(requirePerson(personId));
+    }
+
+    @Transactional
+    public void awardTrainingCompletion(long personId, long courseId, LocalDate completedOn, String level) {
+        Person person = writablePerson(requirePerson(personId));
+        if (completionRepository.existsByPersonIdAndCourseId(person.getId(), courseId)) {
+            throw new IllegalArgumentException("Dieser Lehrgang ist bereits hinterlegt.");
+        }
+        Course course = resolveCourseForWrite(courseId, person.getUnit());
+        if (completionRepository.existsByPersonIdAndCourseId(person.getId(), course.getId())) {
+            throw new IllegalArgumentException("Dieser Lehrgang ist bereits hinterlegt.");
+        }
+        PersonCourseCompletion completion = new PersonCourseCompletion();
+        completion.setPerson(person);
+        completion.setCourse(course);
+        completion.setCompletedOn(completedOn);
+        completion.setCompletionYear(completedOn != null ? completedOn.getYear() : null);
+        completion.setTrainingAwardedLevel(level);
+        completionRepository.save(completion);
+        syncPersonQualificationFromCompletions(person.getId());
+    }
+
+    @Transactional
+    public void revokeTrainingAward(long personId, String level) {
+        Person person = writablePerson(requirePerson(personId));
+        boolean changed = false;
+        for (PersonCourseCompletion completion : completionRepository.findByPersonId(person.getId())) {
+            if (level != null && level.equals(completion.getTrainingAwardedLevel())) {
+                completionRepository.delete(completion);
+                changed = true;
+            }
+        }
+        if (changed) {
+            completionRepository.flush();
+            syncPersonQualificationFromCompletions(person.getId());
+        }
+    }
+
     @Transactional
     public void addCourseCompletion(long personId, long courseId, Integer completionYear) {
         validateCompletionYear(completionYear);
@@ -642,6 +687,17 @@ public class PersonalService {
     public void saveCourseCompletions(long personId, List<CourseCompletionInput> inputs) {
         Person person = writablePerson(requirePerson(personId));
         long writableId = person.getId();
+        Map<Long, String> awardedByCourse = new HashMap<>();
+        for (PersonCourseCompletion existing : completionRepository.findByPersonId(writableId)) {
+            if (existing.getTrainingAwardedLevel() == null || existing.getCourse() == null) {
+                continue;
+            }
+            awardedByCourse.put(existing.getCourse().getId(), existing.getTrainingAwardedLevel());
+            if (existing.getCourse().getProductionSourceId() != null) {
+                awardedByCourse.putIfAbsent(
+                        existing.getCourse().getProductionSourceId(), existing.getTrainingAwardedLevel());
+            }
+        }
         completionRepository.deleteByPersonId(writableId);
         if (inputs != null) {
             for (CourseCompletionInput input : inputs) {
@@ -654,6 +710,11 @@ public class PersonalService {
                 completion.setCourse(course);
                 completion.setCompletionYear(input.completionYear());
                 completion.setCompletedOn(input.completedOn());
+                String awarded = awardedByCourse.get(course.getId());
+                if (awarded == null && course.getProductionSourceId() != null) {
+                    awarded = awardedByCourse.get(course.getProductionSourceId());
+                }
+                completion.setTrainingAwardedLevel(awarded);
                 completionRepository.save(completion);
             }
         }
@@ -898,7 +959,21 @@ public class PersonalService {
             copy.setCourse(resolveCourseForWrite(completion.getCourse().getId(), shadow.getUnit()));
             copy.setCompletionYear(completion.getCompletionYear());
             copy.setCompletedOn(completion.getCompletedOn());
+            copy.setTrainingAwardedLevel(completion.getTrainingAwardedLevel());
             completionRepository.save(copy);
+        }
+        for (TrainingAchievement source : trainingAchievementRepository.findByPersonId(prod.getId())) {
+            TrainingAchievement copy = new TrainingAchievement();
+            copy.setUnit(shadow.getUnit());
+            copy.setPerson(shadow);
+            copy.setCompetency(source.getCompetency());
+            copy.setTrainerName(source.getTrainerName());
+            copy.setTrainerPerson(source.getTrainerPerson());
+            copy.setAchievedOn(source.getAchievedOn());
+            copy.setAttendanceReport(source.getAttendanceReport());
+            copy.setCreatedByUser(source.getCreatedByUser());
+            copy.setTestData(true);
+            trainingAchievementRepository.save(copy);
         }
         for (PersonDiveraRic ric : diveraRicRepository.findByPersonIdOrderByRicCodeAsc(prod.getId())) {
             PersonDiveraRic copy = new PersonDiveraRic();

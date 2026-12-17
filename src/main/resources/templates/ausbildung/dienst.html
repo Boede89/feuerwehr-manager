@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="de" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: layout('Kompetenzen erfassen', ~{::main})}">
+<main>
+  <div class="page-header page-header--toolbar">
+    <div>
+      <a class="btn btn--outline btn--sm page-back"
+         th:href="@{/berichte/anwesenheitslisten/{id}(id=${dienst.report.id}, unit=${unitId})}">← Zum Bericht</a>
+      <h2 th:text="${dienst.report.title}">Übungsdienst</h2>
+      <p th:text="${dienst.report.eventDate}">Datum</p>
+    </div>
+  </div>
+  <div th:replace="~{fragments/flash-messages :: alerts}"></div>
+  <div th:replace="~{ausbildung/prompts :: prompts}"></div>
+
+  <p class="hint mt-md" th:if="${dienst.persons.isEmpty()}">
+    Bei den anwesenden Personen ist nichts mehr offen, oder der Lehrgang steht schon in der Personalakte.
+  </p>
+
+  <form th:if="${!dienst.persons.isEmpty()}" method="post"
+        th:action="@{/ausbildung/dienst/{id}(id=${dienst.report.id})}"
+        id="dienst-checks">
+    <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+    <input type="hidden" name="unit" th:value="${unitId}"/>
+    <div class="card">
+      <div class="card__header">Ausbilder und Datum für diese Erfassung</div>
+      <div class="card__body form-grid form-grid--2">
+        <div class="form-group">
+          <label for="trainerName">Ausbilder</label>
+          <input id="trainerName" name="trainerName" list="dienst-trainer" required maxlength="255"
+                 th:value="${dienst.defaultTrainer}"/>
+          <datalist id="dienst-trainer">
+            <option th:each="instructor : ${dienst.instructors}" th:value="${instructor.name}"></option>
+          </datalist>
+          <p class="hint">Name aus dem Dienst übernehmen oder frei eintragen.</p>
+        </div>
+        <div class="form-group">
+          <label for="achievedOn">Datum</label>
+          <input id="achievedOn" name="achievedOn" type="date" required th:value="${dienst.report.eventDate}"/>
+        </div>
+      </div>
+    </div>
+
+    <section class="card mt-md" th:each="person : ${dienst.persons}">
+      <div class="card__header" th:text="${person.name}">Name</div>
+      <div class="card__body" th:each="section : ${person.openSections}">
+        <h3 th:text="${section.level.label() + ' · ' + section.title}">Abschnitt</h3>
+        <table class="data-table">
+          <thead>
+          <tr>
+            <th></th>
+            <th>Nr.</th>
+            <th>Kompetenz</th>
+            <th>Ausbilder</th>
+            <th>Datum</th>
+          </tr>
+          </thead>
+          <tbody>
+          <tr th:each="line : ${section.lines}">
+            <td>
+              <input type="checkbox" name="pick" th:value="${person.personId + ':' + line.id}"/>
+            </td>
+            <td th:text="${line.number != null ? line.number : '–'}">1</td>
+            <td>
+              <span th:text="${line.title}">Text</span>
+              <span class="text-subtle text-xs" th:if="${line.waiver}"> · Nachweis für den Abschnitt</span>
+            </td>
+            <td>
+              <input type="text" maxlength="255" th:name="${'trainer-' + person.personId + '-' + line.id}" placeholder="wie oben"/>
+            </td>
+            <td>
+              <input type="date" th:name="${'date-' + person.personId + '-' + line.id}"/>
+            </td>
+          </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+    <div class="mt-md">
+      <button type="submit" class="btn btn--primary">Kompetenzen speichern</button>
+    </div>
+  </form>
+</main>
+</html>
