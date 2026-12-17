@@ -695,6 +695,7 @@ public class BerichteController {
             model.addAttribute("formMode", "create");
             model.addAttribute("fwOnce", formOnceTokenService.issue(session, "anwesenheit-create"));
             model.addAttribute("canApprove", canApprove(actor, unit.getId()));
+            model.addAttribute("offerCompetencyPrompt", ausbildungService.offerCompetencyPrompt(actor, unit.getId()));
             model.addAttribute("pageTitle", "Neue Anwesenheitsliste");
             model.addAttribute("pageSubtitle", "Entwurf — wird nach dem Speichern zur Freigabe vorgelegt");
             return "berichte/anwesenheitsliste-form";
@@ -803,6 +804,7 @@ public class BerichteController {
             model.addAttribute("canDeleteReport", AnwesenheitslisteAccess.canDelete(report, actor, canApprove));
             model.addAttribute("canArchive", AnwesenheitslisteAccess.canArchive(report, canApprove, actor));
             model.addAttribute("canCaptureCompetencies", ausbildungService.canCapture(actor, unit.getId(), report.getId()));
+            model.addAttribute("offerCompetencyPrompt", ausbildungService.offerCompetencyPrompt(actor, unit.getId()));
             model.addAttribute("pageTitle", "Anwesenheitsliste bearbeiten");
             model.addAttribute(
                     "pageSubtitle",
@@ -827,6 +829,7 @@ public class BerichteController {
             @RequestParam(name = "printGeraetewart", defaultValue = "false") boolean printGeraetewart,
             @RequestParam(name = "printMaengel", defaultValue = "false") boolean printMaengel,
             @RequestParam(name = "assignRemainingToWache", defaultValue = "false") boolean assignRemainingToWache,
+            @RequestParam(name = "captureCompetencies", defaultValue = "false") boolean captureCompetencies,
             @ModelAttribute EinsatzberichtForm form,
             HttpSession session,
             RedirectAttributes redirectAttributes) {
@@ -869,7 +872,8 @@ public class BerichteController {
                 redirectAttributes.addFlashAttribute("saved", true);
                 redirectAttributes.addFlashAttribute("message", "Anwesenheitsliste wurde gespeichert.");
             }
-            return redirectAfterAnwesenheitSave(unit.getId(), saved.getId(), actor, redirectAttributes);
+            return redirectAfterAnwesenheitSave(
+                    unit.getId(), saved.getId(), actor, redirectAttributes, captureCompetencies);
         } catch (IllegalArgumentException e) {
             redirectAttributes.addFlashAttribute("error", e.getMessage());
             return redirectBerichte(unitId, "anwesenheit");
@@ -886,6 +890,7 @@ public class BerichteController {
             @RequestParam(name = "printGeraetewart", defaultValue = "false") boolean printGeraetewart,
             @RequestParam(name = "printMaengel", defaultValue = "false") boolean printMaengel,
             @RequestParam(name = "assignRemainingToWache", defaultValue = "false") boolean assignRemainingToWache,
+            @RequestParam(name = "captureCompetencies", defaultValue = "false") boolean captureCompetencies,
             @PathVariable long id,
             @ModelAttribute EinsatzberichtForm form,
             RedirectAttributes redirectAttributes) {
@@ -917,7 +922,7 @@ public class BerichteController {
                 redirectAttributes.addFlashAttribute("saved", true);
                 redirectAttributes.addFlashAttribute("message", "Anwesenheitsliste wurde aktualisiert.");
             }
-            return redirectAfterAnwesenheitSave(unit.getId(), id, actor, redirectAttributes);
+            return redirectAfterAnwesenheitSave(unit.getId(), id, actor, redirectAttributes, captureCompetencies);
         } catch (IllegalArgumentException e) {
             redirectAttributes.addFlashAttribute("error", e.getMessage());
             return redirectBerichte(unitId, "anwesenheit");
@@ -2009,11 +2014,23 @@ public class BerichteController {
     }
 
     private String redirectAfterAnwesenheitSave(
-            long unitId, long reportId, AppUserDetails actor, RedirectAttributes redirectAttributes) {
-        String path = ausbildungService.checkoffPath(actor, unitId, reportId);
-        if (path != null) {
+            long unitId,
+            long reportId,
+            AppUserDetails actor,
+            RedirectAttributes redirectAttributes,
+            boolean captureCompetencies) {
+        if (captureCompetencies) {
+            String path = ausbildungService.checkoffPath(actor, unitId, reportId);
+            if (path != null) {
+                redirectAttributes.addFlashAttribute("saved", true);
+                return "redirect:" + path;
+            }
+            Object message = redirectAttributes.getFlashAttributes().get("message");
+            String base = message == null ? "Anwesenheitsliste wurde gespeichert." : message.toString();
+            redirectAttributes.addFlashAttribute(
+                    "message", base + " Bei den anwesenden Personen ist keine Kompetenz mehr offen.");
             redirectAttributes.addFlashAttribute("saved", true);
-            return "redirect:" + path;
+            return redirectBerichte(unitId, "anwesenheit");
         }
         if (ausbildungService.shouldHintAusbildung(actor, unitId, reportId)) {
             Object message = redirectAttributes.getFlashAttributes().get("message");

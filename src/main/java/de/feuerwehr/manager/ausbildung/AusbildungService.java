@@ -27,6 +27,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -99,13 +100,18 @@ public class AusbildungService {
 
     public record InstructorChoice(Long personId, String name) {}
 
-    public record DienstPerson(long personId, String name, List<SectionLines> openSections) {}
+    public record DienstColumn(long personId, String name) {}
+
+    public record MatrixLine(long id, Integer number, String title, boolean waiver, List<Long> personIds) {}
+
+    public record MatrixSection(TrainingLevel level, String title, List<MatrixLine> lines) {}
 
     public record DienstPage(
             AttendanceReport report,
             List<InstructorChoice> instructors,
             String defaultTrainer,
-            List<DienstPerson> persons) {}
+            List<DienstColumn> persons,
+            List<MatrixSection> sections) {}
 
     @Transactional
     public void ensureCatalog(long unitId) {
@@ -340,7 +346,8 @@ public class AusbildungService {
         }
         List<TrainingCompetency> competencies = activeCompetencies(unitId);
         UnitTrainingSettings settings = ensureSettings(unitId);
-        List<DienstPerson> persons = new ArrayList<>();
+        List<DienstColumn> persons = new ArrayList<>();
+        Map<Long, Set<Long>> openByPerson = new LinkedHashMap<>();
         for (Long personId : anwesenheitslisteService.presentPersonIds(unitId, reportId)) {
             Person person;
             try {
@@ -356,12 +363,29 @@ public class AusbildungService {
             if (completions.isEmpty() && person.getProductionSourceId() != null) {
                 completions = completionRepository.findByPersonId(person.getProductionSourceId());
             }
-            List<SectionLines> open = openSections(competencies, achievements, completions, settings);
-            if (!open.isEmpty()) {
-                persons.add(new DienstPerson(person.getId(), person.displayName(), open));
+            Set<Long> openIds = new LinkedHashSet<>();
+            for (SectionLines section : openSections(competencies, achievements, completions, settings)) {
+                for (CompetencyLine line : section.lines()) {
+                    openIds.add(line.id());
+                }
+            }
+            if (!openIds.isEmpty()) {
+                persons.add(new DienstColumn(person.getId(), person.displayName()));
+                openByPerson.put(person.getId(), openIds);
             }
         }
-        return new DienstPage(report, instructorChoices(report), blankToNull(report.getInstructorResponsible()), persons);
+        return new DienstPage(
+                report,
+                instructorChoices(report),
+                blankToNull(report.getInstructorResponsible()),
+                persons,
+                matrix(competencies, persons, openByPerson));
+    }
+
+    @Transactional(readOnly = true)
+    public boolean offerCompetencyPrompt(AppUserDetails actor, long unitId) {
+        return moduleSettingsService.isEnabled(AppModule.AUSBILDUNG, unitId)
+                && userPermissionService.hasPermission(actor, unitId, "ausbildung.write");
     }
 
     @Transactional
@@ -480,6 +504,33 @@ public class AusbildungService {
                 level.name(),
                 level.label(),
                 course != null ? course.getName() : null));
+    }
+
+    private List<MatrixSection> matrix(
+            List<TrainingCompetency> competencies, List<DienstColumn> persons, Map<Long, Set<Long>> openByPerson) {
+        List<MatrixSection> matrix = new ArrayList<>();
+        if (persons.isEmpty()) {
+            return matrix;
+        }
+        for (SectionLines section : sections(competencies, List.of(), true)) {
+            List<MatrixLine> lines = new ArrayList<>();
+            for (CompetencyLine line : section.lines()) {
+                List<Long> who = new ArrayList<>();
+                for (DienstColumn person : persons) {
+                    Set<Long> openIds = openByPerson.get(person.personId());
+                    if (openIds != null && openIds.contains(line.id())) {
+                        who.add(person.personId());
+                    }
+                }
+                if (!who.isEmpty()) {
+                    lines.add(new MatrixLine(line.id(), line.number(), line.title(), line.waiver(), who));
+                }
+            }
+            if (!lines.isEmpty()) {
+                matrix.add(new MatrixSection(section.level(), section.title(), lines));
+            }
+        }
+        return matrix;
     }
 
     private List<SectionLines> openSections(

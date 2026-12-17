@@ -41,38 +41,43 @@
       </div>
     </div>
 
-    <section class="card mt-md" th:each="person : ${dienst.persons}">
-      <div class="card__header" th:text="${person.name}">Name</div>
-      <div class="card__body" th:each="section : ${person.openSections}">
-        <h3>
+    <p class="hint mt-md">„Alle“ setzt die Kompetenz bei jedem Teilnehmer, der sie noch braucht. Einzelne Haken können wieder entfernt werden.</p>
+
+    <section class="card mt-md" th:each="section : ${dienst.sections}">
+      <div class="card__header">
+        <span>
           <span th:text="${section.title}">Erste Hilfe</span>
           <span class="text-subtle text-xs" th:text="${section.level.description()}">Grundlagenausbildung Basis</span>
-        </h3>
-        <table class="data-table">
+        </span>
+        <label class="text-xs">
+          <input type="checkbox" class="js-section-all"/>
+          Alle in diesem Abschnitt
+        </label>
+      </div>
+      <div class="card__body card__body--flush training-matrix-wrap">
+        <table class="data-table training-matrix">
           <thead>
           <tr>
-            <th></th>
             <th>Nr.</th>
             <th>Kompetenz</th>
-            <th>Ausbilder</th>
-            <th>Datum</th>
+            <th class="training-check">Alle</th>
+            <th class="training-person" th:each="person : ${dienst.persons}" th:text="${person.name}">Name</th>
           </tr>
           </thead>
           <tbody>
           <tr th:each="line : ${section.lines}">
-            <td>
-              <input type="checkbox" name="pick" th:value="${person.personId + ':' + line.id}"/>
-            </td>
             <td th:text="${line.number != null ? line.number : '–'}">1</td>
             <td>
               <span th:text="${line.title}">Text</span>
               <span class="text-subtle text-xs" th:if="${line.waiver}"> · Nachweis für den Abschnitt</span>
             </td>
-            <td>
-              <input type="text" maxlength="255" th:name="${'trainer-' + person.personId + '-' + line.id}" placeholder="wie oben"/>
+            <td class="training-check">
+              <input type="checkbox" class="js-row-all"/>
             </td>
-            <td>
-              <input type="date" th:name="${'date-' + person.personId + '-' + line.id}"/>
+            <td class="training-check" th:each="person : ${dienst.persons}">
+              <input th:if="${#lists.contains(line.personIds, person.personId)}"
+                     type="checkbox" name="pick" th:value="${person.personId + ':' + line.id}"/>
+              <span th:unless="${#lists.contains(line.personIds, person.personId)}">–</span>
             </td>
           </tr>
           </tbody>
@@ -83,5 +88,47 @@
       <button type="submit" class="btn btn--primary">Kompetenzen speichern</button>
     </div>
   </form>
+  <script>
+    (function () {
+      function boxes(root) {
+        return root.querySelectorAll('input[name="pick"]');
+      }
+      function everyChecked(list) {
+        return list.length > 0 && Array.prototype.every.call(list, function (box) { return box.checked; });
+      }
+      function syncRow(row) {
+        var all = row.querySelector('.js-row-all');
+        if (all) {
+          all.checked = everyChecked(boxes(row));
+        }
+      }
+      function syncSection(section) {
+        var all = section.querySelector('.js-section-all');
+        if (all) {
+          all.checked = everyChecked(boxes(section));
+        }
+        section.querySelectorAll('tbody tr').forEach(syncRow);
+      }
+      document.querySelectorAll('.js-section-all').forEach(function (all) {
+        all.addEventListener('change', function () {
+          var section = all.closest('section');
+          boxes(section).forEach(function (box) { box.checked = all.checked; });
+          section.querySelectorAll('.js-row-all').forEach(function (rowAll) { rowAll.checked = all.checked; });
+        });
+      });
+      document.querySelectorAll('.js-row-all').forEach(function (all) {
+        all.addEventListener('change', function () {
+          var row = all.closest('tr');
+          boxes(row).forEach(function (box) { box.checked = all.checked; });
+          syncSection(all.closest('section'));
+        });
+      });
+      document.querySelectorAll('input[name="pick"]').forEach(function (box) {
+        box.addEventListener('change', function () {
+          syncSection(box.closest('section'));
+        });
+      });
+    })();
+  </script>
 </main>
 </html>

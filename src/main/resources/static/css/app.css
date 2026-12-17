@@ -10956,3 +10956,18 @@ body.uvv-runner-open {
 .training-prompt + .training-prompt {
   margin-top: 12px;
 }
+.training-matrix-wrap {
+  overflow-x: auto;
+}
+.training-matrix th,
+.training-matrix td {
+  vertical-align: top;
+}
+.training-matrix .training-person,
+.training-matrix .training-check {
+  text-align: center;
+  min-width: 6.5rem;
+}
+.training-matrix td:nth-child(2) {
+  min-width: 16rem;
+}

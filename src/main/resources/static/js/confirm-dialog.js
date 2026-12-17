@@ -687,8 +687,11 @@
   window.FwConfirm = {
     show: show,
     isTestMode: isTestMode,
-    ask: function (message, title) {
-      return show({ title: title || 'Bitte bestätigen', message: message || '' });
+    ask: function (message, title, options) {
+      var opts = options || {};
+      opts.title = title || opts.title || 'Bitte bestätigen';
+      opts.message = message || opts.message || '';
+      return show(opts);
     },
     askTestModeEmail: function () {
       if (!isTestMode()) {

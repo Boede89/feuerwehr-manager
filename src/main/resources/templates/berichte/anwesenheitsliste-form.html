@@ -74,7 +74,8 @@
             data-busy-page="true"
             data-busy-message="Anwesenheitsliste wird gespeichert …"
             data-busy-button-label="Speichern …"
-            th:attr="data-testmode-email-prompt=${formMode != 'edit' ? 'true' : null}"
+            th:attr="data-testmode-email-prompt=${formMode != 'edit' ? 'true' : null},
+                     data-offer-competencies=${offerCompetencyPrompt} ? 'true' : null"
             th:action="${formMode == 'edit' and report != null} ? @{/berichte/anwesenheitslisten/{id}(id=${report.id},unit=${unitId})} : @{/berichte/anwesenheitslisten(unit=${unitId})}">
         <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
         <input th:if="${fwOnce != null}" type="hidden" name="fwOnce" th:value="${fwOnce}"/>
@@ -96,6 +97,7 @@
   <script th:src="@{/js/berichte-schaeden.js}" defer></script>
   <script th:src="@{/js/berichte-anwesenheit-crew-injury.js}" defer></script>
   <script th:src="@{/js/berichte-anwesenheit-save-release.js}" defer></script>
+  <script th:src="@{/js/berichte-anwesenheit-kompetenzen.js(v='20261217b')}" defer></script>
   <script th:if="${report != null}" th:src="@{/js/berichte-anhaenge.js}" defer></script>
 </main>
 </html>
