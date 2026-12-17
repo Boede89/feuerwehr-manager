@@ -53,7 +53,16 @@
       <input type="hidden" name="unit" th:value="${unitId}"/>
       <div class="form-group">
         <label for="trainerName">Ausbilder</label>
-        <input id="trainerName" name="trainerName" required maxlength="255"/>
+        <div class="combo-suggest" data-combo-suggest data-combo-free-text data-combo-min="1">
+          <input id="trainerName" name="trainerName" type="text" required maxlength="255"
+                 class="combo-suggest__input" autocomplete="off"
+                 placeholder="Person wählen oder Namen frei eingeben …"/>
+          <ul class="combo-suggest__list" role="listbox" hidden>
+            <li class="combo-suggest__option" th:each="p : ${unitPersons}"
+                th:attr="data-value=${p.anwesenheitDisplayName()}, data-person-id=${p.id}"
+                th:text="${p.anwesenheitDisplayName()}">Name</li>
+          </ul>
+        </div>
       </div>
       <div class="form-group">
         <label for="achievedOn">Datum</label>
@@ -116,5 +125,6 @@
       </table>
     </div>
   </section>
+  <script th:src="@{/js/combo-suggest.js}" defer></script>
 </main>
 </html>

@@ -6,6 +6,7 @@ import de.feuerwehr.manager.ausbildung.AwardPrompt;
 import de.feuerwehr.manager.ausbildung.TrainingCompetency;
 import de.feuerwehr.manager.ausbildung.TrainingLevel;
 import de.feuerwehr.manager.pdf.HtmlPdfService;
+import de.feuerwehr.manager.personal.PersonalService;
 import de.feuerwehr.manager.pdf.PdfDownloadResponse;
 import de.feuerwehr.manager.security.AccessControlService;
 import de.feuerwehr.manager.security.AppUserDetails;
@@ -42,6 +43,7 @@ public class AusbildungController {
     private final AccessControlService accessControlService;
     private final UserPermissionService userPermissionService;
     private final AusbildungService ausbildungService;
+    private final PersonalService personalService;
     private final HtmlPdfService htmlPdfService;
 
     public record SectionOption(TrainingLevel level, String key, String title) {}
@@ -85,6 +87,7 @@ public class AusbildungController {
             model.addAttribute("unitId", unit.getId());
             model.addAttribute("page", page);
             model.addAttribute("canWrite", canWrite(actor, unit.getId()));
+            model.addAttribute("unitPersons", personalService.listSelectablePersons(unit.getId()));
             model.addAttribute("today", LocalDate.now());
             model.addAttribute("promptReturn", "/ausbildung/personen/" + personId + "?unit=" + unit.getId());
             model.addAttribute("pageTitle", "Ausbildung · " + page.person().displayName());
@@ -178,6 +181,7 @@ public class AusbildungController {
             requireWrite(actor, unit.getId());
             model.addAttribute("unitId", unit.getId());
             model.addAttribute("dienst", ausbildungService.dienstPage(unit.getId(), reportId));
+            model.addAttribute("unitPersons", personalService.listSelectablePersons(unit.getId()));
             model.addAttribute("promptReturn", "/ausbildung/dienst/" + reportId + "?unit=" + unit.getId());
             model.addAttribute("pageTitle", "Kompetenzen erfassen");
             return "ausbildung/dienst";

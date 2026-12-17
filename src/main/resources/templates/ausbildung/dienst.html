@@ -27,12 +27,18 @@
       <div class="card__body form-grid form-grid--2">
         <div class="form-group">
           <label for="trainerName">Ausbilder</label>
-          <input id="trainerName" name="trainerName" list="dienst-trainer" required maxlength="255"
-                 th:value="${dienst.defaultTrainer}"/>
-          <datalist id="dienst-trainer">
-            <option th:each="instructor : ${dienst.instructors}" th:value="${instructor.name}"></option>
-          </datalist>
-          <p class="hint">Name aus dem Dienst übernehmen oder frei eintragen.</p>
+          <div class="combo-suggest" data-combo-suggest data-combo-free-text data-combo-min="1">
+            <input id="trainerName" name="trainerName" type="text" required maxlength="255"
+                   class="combo-suggest__input" autocomplete="off"
+                   placeholder="Person wählen oder Namen frei eingeben …"
+                   th:value="${dienst.defaultTrainer}"/>
+            <ul class="combo-suggest__list" role="listbox" hidden>
+              <li class="combo-suggest__option" th:each="p : ${unitPersons}"
+                  th:attr="data-value=${p.anwesenheitDisplayName()}, data-person-id=${p.id}"
+                  th:text="${p.anwesenheitDisplayName()}">Name</li>
+            </ul>
+          </div>
+          <p class="hint">Vorschlag aus der Einheitsliste oder beliebigen Namen eintippen. Der Ausbilder des Dienstes ist vorausgefüllt.</p>
         </div>
         <div class="form-group">
           <label for="achievedOn">Datum</label>
@@ -88,6 +94,7 @@
       <button type="submit" class="btn btn--primary">Kompetenzen speichern</button>
     </div>
   </form>
+  <script th:src="@{/js/combo-suggest.js}" defer></script>
   <script>
     (function () {
       function boxes(root) {
