@@ -60,6 +60,7 @@ public class AusbildungController {
             model.addAttribute("currentUnitName", unit.getName());
             model.addAttribute("rows", ausbildungService.overview(unit.getId(), !alle));
             model.addAttribute("showAll", alle);
+            model.addAttribute("coursesAssigned", ausbildungService.coursesAssigned(unit.getId()));
             model.addAttribute("canWrite", canWrite(actor, unit.getId()));
             model.addAttribute("promptReturn", "/ausbildung?unit=" + unit.getId());
             model.addAttribute("pageTitle", "Ausbildung");

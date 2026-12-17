@@ -137,6 +137,14 @@ public class AusbildungService {
     }
 
     @Transactional
+    public boolean coursesAssigned(long unitId) {
+        return settingsRepository
+                .findByUnitId(unitId)
+                .map(settings -> settings.getTm1Course() != null || settings.getTm2Course() != null)
+                .orElse(false);
+    }
+
+    @Transactional
     public UnitTrainingSettings ensureSettings(long unitId) {
         return settingsRepository.findByUnitId(unitId).orElseGet(() -> {
             UnitTrainingSettings settings = new UnitTrainingSettings();
@@ -166,10 +174,11 @@ public class AusbildungService {
                 continue;
             }
             List<TrainingAchievement> own = achievements.getOrDefault(person.getId(), List.of());
-            List<PersonCourseCompletion> courses = completions.getOrDefault(person.getId(), List.of());
+            List<PersonCourseCompletion> courses = coursesOf(person, completions);
             LevelState tm1 = levelState(competencies, own, courses, settings, TrainingLevel.TM1);
             LevelState tm2 = levelState(competencies, own, courses, settings, TrainingLevel.TM2);
-            boolean open = levelOpen(tm1) || levelOpen(tm2);
+            boolean alreadyOnFile = tm1.courseOnFile() || tm2.courseOnFile();
+            boolean open = !alreadyOnFile && (levelOpen(tm1) || levelOpen(tm2));
             if (!onlyOpen || open) {
                 rows.add(new OverviewRow(person.getId(), person.displayName(), tm1, tm2));
             }
@@ -183,6 +192,9 @@ public class AusbildungService {
         List<TrainingCompetency> competencies = activeCompetencies(unitId);
         List<TrainingAchievement> achievements = achievementRepository.findByPersonId(person.getId());
         List<PersonCourseCompletion> completions = completionRepository.findByPersonId(person.getId());
+        if (completions.isEmpty() && person.getProductionSourceId() != null) {
+            completions = completionRepository.findByPersonId(person.getProductionSourceId());
+        }
         UnitTrainingSettings settings = ensureSettings(unitId);
         LevelState tm1 = levelState(competencies, achievements, completions, settings, TrainingLevel.TM1);
         LevelState tm2 = levelState(competencies, achievements, completions, settings, TrainingLevel.TM2);
@@ -317,7 +329,7 @@ public class AusbildungService {
         if (course == null) {
             throw new IllegalArgumentException("Bitte den Lehrgang für " + level.label() + " in den Einstellungen zuordnen.");
         }
-        if (hasCourse(completionRepository.findByPersonId(person.getId()), course)) {
+        if (hasCourse(completionRepository.findByPersonId(person.getId()), course, level)) {
             throw new IllegalArgumentException("Der Lehrgang steht bereits in der Personalakte.");
         }
         personalService.awardTrainingCompletion(person.getId(), course.getId(), lastDate(competencies, achievements, level), level.name());
@@ -342,6 +354,14 @@ public class AusbildungService {
             }
             List<TrainingAchievement> achievements = achievementRepository.findByPersonId(person.getId());
             List<PersonCourseCompletion> completions = completionRepository.findByPersonId(person.getId());
+            if (completions.isEmpty() && person.getProductionSourceId() != null) {
+                completions = completionRepository.findByPersonId(person.getProductionSourceId());
+            }
+            LevelState tm1 = levelState(competencies, achievements, completions, settings, TrainingLevel.TM1);
+            LevelState tm2 = levelState(competencies, achievements, completions, settings, TrainingLevel.TM2);
+            if (tm1.courseOnFile() || tm2.courseOnFile()) {
+                continue;
+            }
             List<SectionLines> open = openSections(competencies, achievements, completions, settings);
             if (!open.isEmpty()) {
                 persons.add(new DienstPerson(person.getId(), person.displayName(), open));
@@ -450,7 +470,7 @@ public class AusbildungService {
         }
         UnitTrainingSettings settings = ensureSettings(person.getUnit().getId());
         Course course = settings.courseFor(level);
-        if (hasCourse(completionRepository.findByPersonId(person.getId()), course)) {
+        if (hasCourse(completionRepository.findByPersonId(person.getId()), course, level)) {
             return List.of();
         }
         if (decisionRepository.findByPersonIdAndLevel(person.getId(), level).isPresent()) {
@@ -557,7 +577,7 @@ public class AusbildungService {
                 score.done(),
                 score.total(),
                 score.complete(),
-                hasCourse(completions, course),
+                hasCourse(completions, course, level),
                 course != null ? course.getName() : null);
     }
 
@@ -712,7 +732,13 @@ public class AusbildungService {
         if (persons.isEmpty()) {
             return Map.of();
         }
-        List<Long> ids = persons.stream().map(Person::getId).toList();
+        Set<Long> ids = new HashSet<>();
+        for (Person person : persons) {
+            ids.add(person.getId());
+            if (person.getProductionSourceId() != null) {
+                ids.add(person.getProductionSourceId());
+            }
+        }
         Map<Long, List<PersonCourseCompletion>> grouped = new LinkedHashMap<>();
         for (PersonCourseCompletion completion : completionRepository.findByPersonIdIn(ids)) {
             grouped.computeIfAbsent(completion.getPerson().getId(), key -> new ArrayList<>()).add(completion);
@@ -720,8 +746,19 @@ public class AusbildungService {
         return grouped;
     }
 
-    private boolean hasCourse(List<PersonCourseCompletion> completions, Course course) {
-        if (course == null) {
+    private static List<PersonCourseCompletion> coursesOf(Person person, Map<Long, List<PersonCourseCompletion>> byPerson) {
+        List<PersonCourseCompletion> own = byPerson.get(person.getId());
+        if (own != null && !own.isEmpty()) {
+            return own;
+        }
+        if (person.getProductionSourceId() != null) {
+            return byPerson.getOrDefault(person.getProductionSourceId(), List.of());
+        }
+        return own != null ? own : List.of();
+    }
+
+    private boolean hasCourse(List<PersonCourseCompletion> completions, Course course, TrainingLevel level) {
+        if (completions == null) {
             return false;
         }
         for (PersonCourseCompletion completion : completions) {
@@ -729,13 +766,17 @@ public class AusbildungService {
             if (owned == null) {
                 continue;
             }
-            if (owned.getId().equals(course.getId())) {
-                return true;
-            }
-            if (owned.getProductionSourceId() != null && owned.getProductionSourceId().equals(course.getId())) {
-                return true;
-            }
-            if (course.getProductionSourceId() != null && course.getProductionSourceId().equals(owned.getId())) {
+            if (course != null) {
+                if (TrainingCourseMatch.sameCourse(
+                        owned.getId(),
+                        owned.getProductionSourceId(),
+                        owned.getName(),
+                        course.getId(),
+                        course.getProductionSourceId(),
+                        course.getName())) {
+                    return true;
+                }
+            } else if (TrainingCourseMatch.nameLooksLikeLevel(owned.getName(), level)) {
                 return true;
             }
         }

@@ -5,7 +5,9 @@
   <div class="page-header page-header--toolbar">
     <div>
       <h2>Ausbildung</h2>
-      <p>Grundausbildung TM1 und TM2</p>
+      <p th:if="${!showAll}">Nur Personen ohne TM1 und ohne TM2 in der Personalakte</p>
+      <p th:if="${showAll}">Alle aktiven Personen</p>
+      <p class="hint" th:if="${!coursesAssigned}">In den Moduleinstellungen ist noch kein Lehrgang zugeordnet. Erkannt werden dann nur Lehrgänge, deren Name TM1, TM2, Truppmann 1/2 oder Grundlagenausbildung Basis/Aufbau enthält.</p>
     </div>
     <div class="toolbar-actions">
       <a class="btn btn--outline btn--sm" th:if="${canWrite}"
@@ -36,20 +38,24 @@
                th:text="${row.name}">Name</a>
           </td>
           <td>
-            <div class="training-meter" th:attr="data-percent=${row.tm1.percent}">
-              <span th:style="${'width:' + row.tm1.percent + '%'}"></span>
+            <span th:if="${row.tm1.courseOnFile}">Lehrgang in der Akte</span>
+            <div th:unless="${row.tm1.courseOnFile}">
+              <div class="training-meter" th:attr="data-percent=${row.tm1.percent}">
+                <span th:style="${'width:' + row.tm1.percent + '%'}"></span>
+              </div>
+              <span th:text="${row.tm1.percent + ' % · ' + row.tm1.done + '/' + row.tm1.total}">0 %</span>
             </div>
-            <span th:text="${row.tm1.percent + ' % · ' + row.tm1.done + '/' + row.tm1.total}">0 %</span>
-            <span class="text-subtle text-xs" th:if="${row.tm1.courseOnFile}"> · Lehrgang in der Akte</span>
           </td>
           <td>
-            <div class="training-meter">
-              <span th:style="${'width:' + row.tm2.percent + '%'}"></span>
+            <span th:if="${row.tm2.courseOnFile}">Lehrgang in der Akte</span>
+            <div th:unless="${row.tm2.courseOnFile}">
+              <div class="training-meter">
+                <span th:style="${'width:' + row.tm2.percent + '%'}"></span>
+              </div>
+              <span th:text="${row.tm2.percent + ' % · ' + row.tm2.done + '/' + row.tm2.total}">0 %</span>
             </div>
-            <span th:text="${row.tm2.percent + ' % · ' + row.tm2.done + '/' + row.tm2.total}">0 %</span>
-            <span class="text-subtle text-xs" th:if="${row.tm2.courseOnFile}"> · Lehrgang in der Akte</span>
           </td>
-          <td th:text="${(row.tm1.total - row.tm1.done) + (row.tm2.total - row.tm2.done)}">0</td>
+          <td th:text="${(row.tm1.courseOnFile ? 0 : row.tm1.total - row.tm1.done) + (row.tm2.courseOnFile ? 0 : row.tm2.total - row.tm2.done)}">0</td>
         </tr>
         </tbody>
       </table>
