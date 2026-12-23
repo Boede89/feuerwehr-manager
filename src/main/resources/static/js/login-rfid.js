@@ -19,7 +19,9 @@
   var lastHandledUid = '';
   var lastHandledAt = 0;
   var serialPort = null;
+  var usbSession = null;
   var readLoopActive = false;
+  var usbFallbackArmed = false;
   var pendingUnknownChipUid = '';
 
   function getCsrfToken() {
@@ -199,6 +201,10 @@
     return rest;
   }
 
+  function usbApi() {
+    return window.FwRfidUsb || null;
+  }
+
   async function readSerialLoop() {
     if (!serialPort || !serialPort.readable || readLoopActive) {
       return;
@@ -230,6 +236,37 @@
     }
   }
 
+  async function readUsbLoop() {
+    var usb = usbApi();
+    if (!usb || !usbSession || readLoopActive) {
+      return;
+    }
+    readLoopActive = true;
+    var buffer = '';
+    try {
+      await usb.readLoop(usbSession, function (chunk) {
+        buffer = processChunk(buffer, chunk);
+      }, function () {
+        return !!usbSession;
+      });
+    } catch (err) {
+      if (usbSession) {
+        var failed = usbSession;
+        usbSession = null;
+        if (usb) {
+          await usb.close(failed);
+        }
+        setStatus('Lesefehler', 'error');
+        showConnectButton(true);
+        if (connectBtn) {
+          connectBtn.disabled = false;
+        }
+      }
+    } finally {
+      readLoopActive = false;
+    }
+  }
+
   async function openPort(port) {
     if (!port) {
       return;
@@ -253,8 +290,61 @@
     readSerialLoop();
   }
 
+  async function openUsbDevice(device) {
+    var usb = usbApi();
+    if (!usb || !device) {
+      return;
+    }
+    if (usbSession && usbSession.device !== device) {
+      await usb.close(usbSession);
+      usbSession = null;
+    }
+    usbSession = await usb.open(device, DEFAULT_BAUD);
+    usbFallbackArmed = false;
+    setStatus('Chip auflegen', 'ok');
+    showConnectButton(false);
+    if (connectBtn) {
+      connectBtn.disabled = true;
+    }
+    readUsbLoop();
+  }
+
+  async function connectUsbReader() {
+    var usb = usbApi();
+    if (!usb || !usb.available()) {
+      setStatus('RFID nicht verfügbar', 'error');
+      showConnectButton(false);
+      return;
+    }
+    try {
+      setStatus('Verbinde …', 'busy');
+      var device = await usb.requestDevice();
+      await openUsbDevice(device);
+    } catch (err) {
+      var message = err && err.message ? err.message : '';
+      if (/claim|zugriff|access|NetworkError/i.test(message)) {
+        setStatus('USB-Zugriff auf den Leser fehlgeschlagen', 'error');
+      } else {
+        setStatus('RFID-Chip', 'warn');
+      }
+      showConnectButton(true);
+      if (connectBtn) {
+        connectBtn.disabled = false;
+      }
+    }
+  }
+
   async function connectReader() {
+    var usb = usbApi();
+    if ((usb && usb.preferUsb()) || usbFallbackArmed) {
+      await connectUsbReader();
+      return;
+    }
     if (!('serial' in navigator)) {
+      if (usb && usb.available()) {
+        await connectUsbReader();
+        return;
+      }
       setStatus('RFID nicht verfügbar', 'error');
       showConnectButton(false);
       return;
@@ -264,13 +354,24 @@
       var port = await navigator.serial.requestPort();
       await openPort(port);
     } catch (err) {
-      setStatus('RFID-Chip', 'warn');
+      if (usb && usb.canFallbackFromSerial()) {
+        usbFallbackArmed = true;
+        setStatus('Kein COM-Port. Nochmal tippen für USB-Zugriff.', 'warn');
+      } else {
+        setStatus('RFID-Chip', 'warn');
+      }
       showConnectButton(true);
+      if (connectBtn) {
+        connectBtn.disabled = false;
+      }
     }
   }
 
   async function tryAutoConnect() {
-    if (!('serial' in navigator)) {
+    var usb = usbApi();
+    var hasSerial = 'serial' in navigator;
+    var hasUsb = !!(usb && usb.available());
+    if (!hasSerial && !hasUsb) {
       setStatus('RFID nicht verfügbar', 'error');
       showConnectButton(false);
       return;
@@ -280,15 +381,32 @@
       showConnectButton(false);
       return;
     }
-    try {
-      var ports = await navigator.serial.getPorts();
-      if (ports.length > 0) {
-        setStatus('Verbinde …', 'busy');
-        await openPort(ports[0]);
-        return;
+    if (hasUsb && usb.preferUsb()) {
+      try {
+        var granted = await usb.getGrantedDevice();
+        if (granted) {
+          setStatus('Verbinde …', 'busy');
+          await openUsbDevice(granted);
+          return;
+        }
+      } catch (err) {
+        /* USB-Freigabe fehlt noch – manuell verbinden */
       }
-    } catch (err) {
-      /* getPorts failed – manual connect */
+      setStatus('RFID-Chip', 'warn');
+      showConnectButton(true);
+      return;
+    }
+    if (hasSerial) {
+      try {
+        var ports = await navigator.serial.getPorts();
+        if (ports.length > 0) {
+          setStatus('Verbinde …', 'busy');
+          await openPort(ports[0]);
+          return;
+        }
+      } catch (err) {
+        /* getPorts failed – manual connect */
+      }
     }
     setStatus('RFID-Chip', 'warn');
     showConnectButton(true);
@@ -342,6 +460,9 @@
       serialPort.close().catch(function () {
         /* ignore */
       });
+    }
+    if (usbSession && usbApi()) {
+      usbApi().close(usbSession);
     }
   });
 

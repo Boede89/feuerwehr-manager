@@ -18,10 +18,55 @@
     return rest;
   }
 
-  async function captureOnce(targetInput) {
-    if (!window.isSecureContext || !('serial' in navigator)) {
-      throw new Error('Web Serial nur über HTTPS in Chrome/Brave verfügbar.');
+  function usbApi() {
+    return window.FwRfidUsb || null;
+  }
+
+  function applyUid(targetInput, line) {
+    var uid = normalizeUid(line);
+    if (!uid) {
+      return false;
     }
+    targetInput.value = uid;
+    if (typeof window.toast === 'function') {
+      window.toast('Chip gelesen: ' + uid, 'success');
+    }
+    return true;
+  }
+
+  async function captureUsb(targetInput) {
+    var usb = usbApi();
+    if (!usb || !usb.available()) {
+      throw new Error('USB-Lesegerät nur über HTTPS in Chrome verfügbar.');
+    }
+    var device = await usb.requestDevice();
+    var session = await usb.open(device, 9600);
+    var decoder = new TextDecoder();
+    var buffer = '';
+    var done = false;
+    try {
+      await usb.readLoop(session, function (chunk) {
+        buffer = parseLines(buffer, decoder.decode(chunk), function (line) {
+          if (applyUid(targetInput, line)) {
+            done = true;
+          }
+        });
+        if (done) {
+          throw new Error('__RFID_DONE__');
+        }
+      }, function () {
+        return !done;
+      });
+    } catch (err) {
+      if (!err || err.message !== '__RFID_DONE__') {
+        throw err;
+      }
+    } finally {
+      await usb.close(session);
+    }
+  }
+
+  async function captureSerial(targetInput) {
     var port = await navigator.serial.requestPort();
     await port.open({ baudRate: 9600 });
     var reader = port.readable.getReader();
@@ -34,12 +79,7 @@
           break;
         }
         buffer = parseLines(buffer, decoder.decode(result.value), function (line) {
-          var uid = normalizeUid(line);
-          if (uid) {
-            targetInput.value = uid;
-            if (typeof window.toast === 'function') {
-              window.toast('Chip gelesen: ' + uid, 'success');
-            }
+          if (applyUid(targetInput, line)) {
             throw new Error('__RFID_DONE__');
           }
         });
@@ -51,6 +91,33 @@
     } finally {
       try { reader.releaseLock(); } catch (e) { /* ignore */ }
       try { await port.close(); } catch (e) { /* ignore */ }
+    }
+  }
+
+  async function captureOnce(targetInput) {
+    if (!window.isSecureContext) {
+      throw new Error('Lesegerät nur über HTTPS verfügbar.');
+    }
+    var usb = usbApi();
+    if (usb && usb.preferUsb()) {
+      await captureUsb(targetInput);
+      return;
+    }
+    if (!('serial' in navigator)) {
+      if (usb && usb.available()) {
+        await captureUsb(targetInput);
+        return;
+      }
+      throw new Error('Web Serial nur über HTTPS in Chrome/Brave verfügbar.');
+    }
+    try {
+      await captureSerial(targetInput);
+    } catch (err) {
+      if (usb && usb.canFallbackFromSerial() && err && err.name === 'NotFoundError') {
+        await captureUsb(targetInput);
+        return;
+      }
+      throw err;
     }
   }
 

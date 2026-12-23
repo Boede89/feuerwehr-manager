@@ -44,6 +44,7 @@ Danach mit `admin` / `changeme` anmelden und `RESET` wieder **aus** lassen.
 
 - Chips registrieren: Admin → Benutzer → **RFID-Chip** (UID z. B. aus `usbrdrtool -t` oder Seriell-Test)
 - Login-Seite (HTTPS, Chrome/Brave): **Lesegerät verbinden** → Chip auflegen
+- Android-Tablet: Chrome verbindet den YSoft per USB, wenn kein COM-Port angeboten wird
 - API: `POST /api/v1/auth/rfid` mit JSON `{ "cardUid": "…" }`
 - Deaktivieren: `FEUERWEHR_RFID_API_ENABLED=false`
 

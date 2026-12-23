@@ -196,6 +196,7 @@
   <script th:src="@{/js/confirm-dialog.js}" defer></script>
   <script th:src="@{/js/bug-report.js(v='20260921a')}" defer></script>
   <script th:src="@{/js/login-start.js(v='20260921g')}" defer></script>
-  <script th:if="${rfidLoginEnabled}" th:src="@{/js/login-rfid.js}" defer></script>
+  <script th:if="${rfidLoginEnabled}" th:src="@{/js/rfid-usb.js(v='20261223a')}" defer></script>
+  <script th:if="${rfidLoginEnabled}" th:src="@{/js/login-rfid.js(v='20261223a')}" defer></script>
 </body>
 </html>

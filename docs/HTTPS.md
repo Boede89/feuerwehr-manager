@@ -46,6 +46,10 @@ Voraussetzungen auf dem **Client-PC** (z. B. Zorin + Brave):
 
 Brave: unter `brave://settings/content/serialPorts` „Websites dürfen nach seriellen Ports fragen“ erlauben.
 
+### Android-Tablet
+
+Chrome auf Android zeigt den YSoft oft in `chrome://usb-internals` (`214c`), aber nicht als seriellen Port. Die Login-Seite verbindet den Leser dann per WebUSB. Voraussetzungen: HTTPS, Chrome, Leser im COM-Modus (`214c:0204`), USB-OTG. Beim ersten Verbinden den YSoft-Leser wählen und den USB-Zugriff von Chrome erlauben. Die Einsatz-App nutzt den Leser nicht.
+
 ### 2FA
 
 Hat der Benutzer TOTP aktiv, leitet RFID-Login auf `/login/totp` weiter (wie Passwort-Login).
