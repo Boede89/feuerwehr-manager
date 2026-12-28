@@ -44,6 +44,8 @@ Auf einem neuen PC zuerst Android Studio von https://developer.android.com/studi
 
 **Hintergrund-Token-Refresh:** WorkManager aktualisiert täglich (wenn Netz verfügbar) das FCM-Token am Server — auch ohne App-Öffnung. Akku-Optimierung für die App deaktivieren empfohlen.
 
+**Fahrzeugstandort:** Die App sendet den Standort dauerhaft über einen Vordergrunddienst. Android fragt zuerst nur „Bei Nutzung der App“. Danach unter Einstellungen → Gerät → **Standort immer zulassen** die Option **Immer zulassen** wählen.
+
 ## Voraussetzungen (Server)
 
 - Modul **Einsatz-App** aktiv

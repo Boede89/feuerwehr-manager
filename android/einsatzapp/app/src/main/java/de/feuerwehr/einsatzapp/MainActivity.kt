@@ -1,6 +1,7 @@
 package de.feuerwehr.einsatzapp
 
 import android.Manifest
+import android.app.AlertDialog
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -25,6 +26,9 @@ import de.feuerwehr.einsatzapp.data.SessionStore
 import de.feuerwehr.einsatzapp.fcm.DeviceRegistrar
 import de.feuerwehr.einsatzapp.fcm.AlarmNotificationHelper
 import de.feuerwehr.einsatzapp.fcm.PushMessagingService
+import de.feuerwehr.einsatzapp.R
+import de.feuerwehr.einsatzapp.location.LocationPermissionHelper
+import de.feuerwehr.einsatzapp.location.LocationTrackingController
 import de.feuerwehr.einsatzapp.ui.AlarmDetailScreen
 import de.feuerwehr.einsatzapp.ui.AppBottomBar
 import de.feuerwehr.einsatzapp.ui.HomeScreen
@@ -50,7 +54,18 @@ class MainActivity : ComponentActivity() {
 
     private val locationPermission = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
-    ) { }
+    ) { granted ->
+        if (granted) {
+            requestBackgroundLocationIfNeeded()
+        }
+        LocationTrackingController.startIfPossible(this)
+    }
+
+    private val backgroundLocationPermission = registerForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) {
+        LocationTrackingController.startIfPossible(this)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -130,6 +145,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         AlarmNotificationHelper.dismissActiveAlarm(this)
+        LocationTrackingController.startIfPossible(this)
         lifecycleScope.launch {
             viewModel.restoreSession()
         }
@@ -158,10 +174,24 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun requestLocationPermissionIfNeeded() {
-        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) !=
-            android.content.pm.PackageManager.PERMISSION_GRANTED
-        ) {
+        if (!LocationPermissionHelper.hasFineLocation(this)) {
             locationPermission.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+            return
         }
+        requestBackgroundLocationIfNeeded()
+        LocationTrackingController.startIfPossible(this)
+    }
+
+    private fun requestBackgroundLocationIfNeeded() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
+        if (LocationPermissionHelper.hasBackgroundLocation(this)) return
+        AlertDialog.Builder(this)
+            .setTitle(getString(R.string.location_background_title))
+            .setMessage(getString(R.string.location_background_message))
+            .setPositiveButton(getString(R.string.location_background_continue)) { _, _ ->
+                backgroundLocationPermission.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+            }
+            .setNegativeButton(getString(R.string.location_background_later), null)
+            .show()
     }
 }

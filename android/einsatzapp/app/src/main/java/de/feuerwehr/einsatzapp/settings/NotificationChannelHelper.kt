@@ -10,6 +10,7 @@ import de.feuerwehr.einsatzapp.data.PushPreferencesStore
 object NotificationChannelHelper {
 
     const val CHANNEL_ALARMS = "divera_alarms_v3"
+    const val CHANNEL_LOCATION = "vehicle_location"
     private const val CHANNEL_ALARMS_APP_TONE_PREFIX = "divera_alarms_app_v3_"
     private const val LEGACY_CHANNEL_ALARMS = "divera_alarms"
     private const val LEGACY_CHANNEL_ALARMS_OREO = "divera_alarms_oreo"
@@ -28,6 +29,7 @@ object NotificationChannelHelper {
 
         deleteLegacyChannels(manager)
         ensureDefaultChannel(manager)
+        ensureLocationChannel(context)
 
         if (!prefs.overrideAndroidTones) return
 
@@ -40,6 +42,20 @@ object NotificationChannelHelper {
             NotificationManager.IMPORTANCE_HIGH,
         )
         configureAlarmChannel(channel, prefs)
+        manager.createNotificationChannel(channel)
+    }
+
+    fun ensureLocationChannel(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        if (manager.getNotificationChannel(CHANNEL_LOCATION) != null) return
+        val channel = NotificationChannel(
+            CHANNEL_LOCATION,
+            "Fahrzeugstandort",
+            NotificationManager.IMPORTANCE_LOW,
+        )
+        channel.description = "Laufende Standortübermittlung des Fahrzeugs"
+        channel.setShowBadge(false)
         manager.createNotificationChannel(channel)
     }
 

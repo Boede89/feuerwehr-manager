@@ -142,6 +142,10 @@ Das `fcmToken` kommt **von der Android-App** (Phase 3), nicht aus der Dienstkont
 3. Android Studio → Ordner `android/einsatzapp` öffnen
 4. App installieren → **Server-Adresse** eintragen → anmelden
 
+## Fahrzeugstandort
+
+Die Android-App sendet den Tablet-Standort dauerhaft an den Server, auch wenn die App im Hintergrund ist. Android erlaubt zuerst nur „Bei Nutzung der App“. Für den Fahrzeugstandort muss danach **Immer zulassen** gewählt werden. In der App: Einstellungen → Gerät → Standort immer zulassen.
+
 ## Fahrzeugbenutzer und Testalarm
 
 Fahrzeugkonten werden unter **Admin → Benutzer → Fahrzeugbenutzer anlegen** erzeugt. Das Passwort kann dort später erneut angezeigt und geändert werden. RFID-Chips sind für Fahrzeugbenutzer nicht vorgesehen.

@@ -1,6 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Feuerwehr Einsatz</string>
+    <string name="location_tracking_title">Fahrzeugstandort aktiv</string>
+    <string name="location_tracking_text">Der Standort wird an den Feuerwehr-Manager gesendet.</string>
+    <string name="location_background_title">Standort immer zulassen</string>
+    <string name="location_background_message">Damit der Fahrzeugstandort auch bei geschlossener App sichtbar bleibt, bitte Standort auf „Immer zulassen“ stellen.</string>
+    <string name="location_background_continue">Weiter</string>
+    <string name="location_background_later">Später</string>
     <string name="alarm_tones_bundled_header">App-Töne (Feuerwehr-Manager)</string>
     <string name="alarm_tones_system_header">System-Töne</string>
     <string name="alarm_tone_quattrolang">Quattro lang</string>

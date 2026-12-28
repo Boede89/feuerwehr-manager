@@ -16,6 +16,7 @@ import de.feuerwehr.einsatzapp.data.SessionStore
 import de.feuerwehr.einsatzapp.fcm.AlarmNotificationHelper
 import de.feuerwehr.einsatzapp.fcm.DeviceRegistrar
 import de.feuerwehr.einsatzapp.fcm.TokenRefreshWorker
+import de.feuerwehr.einsatzapp.location.LocationTrackingController
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -121,6 +122,7 @@ class MainViewModel(
                     DeviceRegistrar.registerIfPossible(sessionStore, serverConfigStore, deviceName).getOrThrow()
                 }
                 TokenRefreshWorker.schedule(appContext)
+                LocationTrackingController.startIfPossible(appContext)
                 refreshAlarmsInternal(retryOnExpired = false)
             }
             _statusMessage.value = result.fold(
@@ -145,6 +147,7 @@ class MainViewModel(
             sessionStore.clear()
             credentialStore.clear()
             TokenRefreshWorker.cancel(appContext)
+            LocationTrackingController.stop(appContext)
             _alarms.value = emptyList()
             _statusMessage.value = "Abgemeldet"
         }

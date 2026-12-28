@@ -63,6 +63,7 @@ import de.feuerwehr.einsatzapp.R
 import de.feuerwehr.einsatzapp.data.PushPreferencesStore
 import de.feuerwehr.einsatzapp.data.SessionStore
 import de.feuerwehr.einsatzapp.fcm.AlarmNotificationHelper
+import de.feuerwehr.einsatzapp.location.LocationPermissionHelper
 import de.feuerwehr.einsatzapp.settings.AlarmToneCatalog
 import de.feuerwehr.einsatzapp.settings.NotificationChannelHelper
 import de.feuerwehr.einsatzapp.settings.SystemSettingsHelper
@@ -535,6 +536,7 @@ private fun DeviceSettingsTab() {
 
     val notificationsOk = remember(refreshKey) { SystemSettingsHelper.hasNotificationPermission(context) }
     val batteryOk = remember(refreshKey) { SystemSettingsHelper.isBatteryOptimizationDisabled(context) }
+    val locationOk = remember(refreshKey) { LocationPermissionHelper.hasBackgroundLocation(context) }
 
     Column(
         modifier = Modifier
@@ -569,9 +571,16 @@ private fun DeviceSettingsTab() {
         )
 
         DeviceSettingsItem(
+            title = "Standort immer zulassen",
+            description = "Für den Fahrzeugstandort Standort auf „Immer zulassen“ stellen. Android zeigt zuerst nur „Bei Nutzung der App“.",
+            statusOk = locationOk,
+            onClick = { SystemSettingsHelper.openLocationPermissionSettings(context) },
+        )
+
+        DeviceSettingsItem(
             title = "App-Info & Berechtigungen",
             description = "Alle Berechtigungen der Einsatz-App prüfen.",
-            statusOk = notificationsOk && batteryOk,
+            statusOk = notificationsOk && batteryOk && locationOk,
             onClick = { SystemSettingsHelper.openAppDetails(context) },
         )
 

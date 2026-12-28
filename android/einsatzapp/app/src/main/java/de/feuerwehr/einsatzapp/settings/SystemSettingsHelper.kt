@@ -59,6 +59,10 @@ object SystemSettingsHelper {
         }
     }
 
+    fun openLocationPermissionSettings(context: Context) {
+        openAppDetails(context)
+    }
+
     fun openAppDetails(context: Context) {
         val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
             data = Uri.parse("package:${context.packageName}")

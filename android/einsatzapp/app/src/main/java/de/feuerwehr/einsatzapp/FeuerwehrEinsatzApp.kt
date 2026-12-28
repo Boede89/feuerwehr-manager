@@ -6,6 +6,7 @@ import de.feuerwehr.einsatzapp.data.CredentialStore
 import de.feuerwehr.einsatzapp.data.PushPreferencesStore
 import de.feuerwehr.einsatzapp.fcm.AlarmNotificationHelper
 import de.feuerwehr.einsatzapp.fcm.TokenRefreshWorker
+import de.feuerwehr.einsatzapp.location.LocationTrackingController
 import de.feuerwehr.einsatzapp.settings.NotificationChannelHelper
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
@@ -36,6 +37,7 @@ class FeuerwehrEinsatzApp : Application() {
             NotificationChannelHelper.syncChannels(this@FeuerwehrEinsatzApp, prefs)
             if (CredentialStore(this@FeuerwehrEinsatzApp).load() != null) {
                 TokenRefreshWorker.schedule(this@FeuerwehrEinsatzApp)
+                LocationTrackingController.startIfPossible(this@FeuerwehrEinsatzApp)
             }
         }
     }
