@@ -65,7 +65,21 @@ public class EinsatzAppPushService {
         tryDispatch(unitId, testPushDetails(), true, false);
     }
 
+    @Transactional
+    public void dispatchVehicleTestAlarm(long unitId, DiveraAlarmDetails details, java.util.Set<Long> vehicleIds) {
+        tryDispatch(unitId, details, true, true, vehicleIds);
+    }
+
     private void tryDispatch(long unitId, DiveraAlarmDetails details, boolean force, boolean manualAlarm) {
+        tryDispatch(unitId, details, force, manualAlarm, null);
+    }
+
+    private void tryDispatch(
+            long unitId,
+            DiveraAlarmDetails details,
+            boolean force,
+            boolean manualAlarm,
+            java.util.Set<Long> vehicleIds) {
         if (details == null || details.alarmId() <= 0) {
             recordSkipped(unitId, null, null, "Übersprungen: Ungültige Alarm-ID");
             return;
@@ -95,7 +109,7 @@ public class EinsatzAppPushService {
                     "Übersprungen: FCM nicht konfiguriert (Dienstkonto-JSON fehlt)");
             return;
         }
-        List<String> tokens = resolveTargetTokens(unitId);
+        List<String> tokens = resolveTargetTokens(unitId, vehicleIds);
         if (tokens.isEmpty()) {
             logPush(unitId, details.alarmId(), details.title(), 0, 0, "Keine registrierten Geräte");
             return;
@@ -155,10 +169,21 @@ public class EinsatzAppPushService {
     }
 
     private List<String> resolveTargetTokens(long unitId) {
+        return resolveTargetTokens(unitId, null);
+    }
+
+    private List<String> resolveTargetTokens(long unitId, java.util.Set<Long> vehicleIds) {
         List<String> tokens = new ArrayList<>();
         for (EinsatzappDeviceToken row : deviceTokenRepository.findByUnitId(unitId)) {
             if (row.getUser() == null || row.getFcmToken() == null || row.getFcmToken().isBlank()) {
                 continue;
+            }
+            if (vehicleIds != null && !vehicleIds.isEmpty()) {
+                if (!row.getUser().isVehicleAccount()
+                        || row.getUser().getVehicle() == null
+                        || !vehicleIds.contains(row.getUser().getVehicle().getId())) {
+                    continue;
+                }
             }
             AppUserDetails actor = AppUserDetails.from(row.getUser());
             if (!userPermissionService.hasPermission(actor, unitId, "einsatzapp.read")) {

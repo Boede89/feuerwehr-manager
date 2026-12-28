@@ -167,7 +167,31 @@
         if (rfidList && src) {
           rfidList.innerHTML = src.innerHTML;
         }
+        const rfidSection = document.getElementById('edit-user-rfid-section');
+        if (rfidSection) {
+          rfidSection.hidden = btn.dataset.vehicleAccount === 'true';
+        }
         syncUnitRequirement(document.getElementById('modal-edit-user') || form);
+      }
+
+      if (modalId === 'modal-vehicle-pw') {
+        const form = document.getElementById('form-vehicle-pw');
+        const label = document.getElementById('vehicle-pw-username');
+        if (form && btn.dataset.userId) {
+          form.action = '/admin/users/' + btn.dataset.userId + '/vehicle-password';
+        }
+        if (label) {
+          label.textContent = 'Benutzer: ' + (btn.dataset.username || '—');
+        }
+        const generateRadio = form && form.querySelector('input[name="passwordDelivery"][value="generate"]');
+        if (generateRadio) generateRadio.checked = true;
+        const manualField = document.getElementById('vehicle-pw-manual-field');
+        const manualInput = document.getElementById('vehicle-pw-value');
+        if (manualField) manualField.hidden = true;
+        if (manualInput) {
+          manualInput.value = '';
+          manualInput.required = false;
+        }
       }
 
       if (modalId === 'modal-new-user') {

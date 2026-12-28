@@ -10,8 +10,120 @@
   </div>
 
   <div th:replace="~{fragments/flash-messages :: alerts}"></div>
+  <p class="hint" th:if="${vehicleTestReportId != null}">
+    <a th:href="@{/berichte/einsatzberichte/{id}(id=${vehicleTestReportId}, unit=${unitId})}">Einsatzbericht öffnen</a>
+  </p>
 
   <div class="card">
+    <div class="card__header">Testalarm an Fahrzeuge</div>
+    <div class="card__body">
+      <p class="hint" style="margin-top: 0;">
+        Der Testalarm erscheint auf den ausgewählten Fahrzeug-Tablets. Die Adresse liegt immer im Ort der Einheit.
+        Rückmeldungen werden aus echten Personen der Einheit erzeugt. Zum Testalarm wird ein Einsatzbericht angelegt
+        und beim Beenden wieder gelöscht.
+      </p>
+      <p class="hint" th:if="${unitCity != null}">Ort der Einheit: <strong th:text="${unitCity}">Amern</strong></p>
+      <form method="post" th:action="@{/einsatzapp/test-alarm}" id="vehicle-test-alarm-form">
+        <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+        <input type="hidden" name="unit" th:value="${unitId}"/>
+        <div class="form-group">
+          <span class="form-label">Fahrzeuge</span>
+          <div th:if="${vehicleTestTargets == null or #lists.isEmpty(vehicleTestTargets)}">
+            <p class="hint">Zuerst unter Admin → Benutzer Fahrzeugbenutzer anlegen.</p>
+          </div>
+          <div th:each="target : ${vehicleTestTargets}">
+            <label class="checkbox-row">
+              <input type="checkbox" name="vehicleIds" th:value="${target.vehicleId}" checked/>
+              <span th:text="${target.vehicleName + ' (' + target.username + ')'}">LF 10</span>
+            </label>
+          </div>
+        </div>
+        <div class="form-group">
+          <span class="form-label">Daten</span>
+          <div class="radio-group">
+            <label class="radio-row">
+              <input type="radio" name="dataMode" value="random" checked data-test-alarm-mode/>
+              <span>Zufallsdaten erzeugen</span>
+            </label>
+            <label class="radio-row">
+              <input type="radio" name="dataMode" value="manual" data-test-alarm-mode/>
+              <span>Daten manuell eingeben</span>
+            </label>
+          </div>
+        </div>
+        <div id="vehicle-test-alarm-manual" hidden>
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="testAlarmTitle">Stichwort</label>
+              <input id="testAlarmTitle" name="title" type="text" maxlength="512"/>
+            </div>
+            <div class="form-group">
+              <label for="testAlarmStreet">Straße</label>
+              <input id="testAlarmStreet" name="street" type="text" maxlength="255"/>
+            </div>
+            <div class="form-group">
+              <label for="testAlarmHouseNumber">Hausnummer</label>
+              <input id="testAlarmHouseNumber" name="houseNumber" type="text" maxlength="32"/>
+            </div>
+            <div class="form-group">
+              <label for="testAlarmReporter">Meldender</label>
+              <input id="testAlarmReporter" name="reporterName" type="text" maxlength="255"/>
+            </div>
+            <div class="form-group">
+              <label for="testAlarmPhone">Telefon</label>
+              <input id="testAlarmPhone" name="reporterPhone" type="text" maxlength="64"/>
+            </div>
+            <div class="form-group form-group--full">
+              <label for="testAlarmText">Meldung</label>
+              <textarea id="testAlarmText" name="text" rows="3" maxlength="2000"></textarea>
+            </div>
+          </div>
+        </div>
+        <button type="submit" class="btn btn--primary"
+                th:disabled="${vehicleTestTargets == null or #lists.isEmpty(vehicleTestTargets)}">Testalarm senden</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="card mt-md" th:if="${openVehicleTestAlarms != null and !#lists.isEmpty(openVehicleTestAlarms)}">
+    <div class="card__header">Laufende Testalarme</div>
+    <div class="card__body card__body--flush">
+      <div class="table-wrapper">
+        <table class="table">
+          <thead>
+          <tr>
+            <th>Stichwort</th>
+            <th>Adresse</th>
+            <th>Bericht</th>
+            <th></th>
+          </tr>
+          </thead>
+          <tbody>
+          <tr th:each="alarm : ${openVehicleTestAlarms}">
+            <td th:text="${alarm.title}">B1</td>
+            <td th:text="${alarm.address}">Adresse</td>
+            <td>
+              <a th:if="${alarm.reportId != null}"
+                 th:href="@{/berichte/einsatzberichte/{id}(id=${alarm.reportId}, unit=${unitId})}">Öffnen</a>
+              <span th:unless="${alarm.reportId != null}">—</span>
+            </td>
+            <td>
+              <form method="post" class="table-inline-form"
+                    th:action="@{/einsatzapp/test-alarm/{id}/close(id=${alarm.id})}"
+                    onsubmit="return confirm('Testalarm beenden und den Einsatzbericht löschen?');">
+                <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                <input type="hidden" name="unit" th:value="${unitId}"/>
+                <button type="submit" class="btn btn--outline btn--sm">Beenden</button>
+              </form>
+            </td>
+          </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="card mt-md">
     <div class="card__header">Status</div>
     <div class="card__body">
       <dl class="detail-list">
@@ -131,5 +243,25 @@
       <p class="hint">Details: <code>docs/EINSATZ-APP.md</code></p>
     </div>
   </div>
+  <script>
+    (function () {
+      var form = document.getElementById('vehicle-test-alarm-form');
+      if (!form) return;
+      var manual = document.getElementById('vehicle-test-alarm-manual');
+      function syncMode() {
+        var selected = form.querySelector('input[name="dataMode"]:checked');
+        var showManual = selected && selected.value === 'manual';
+        if (manual) manual.hidden = !showManual;
+        var title = document.getElementById('testAlarmTitle');
+        var street = document.getElementById('testAlarmStreet');
+        if (title) title.required = !!showManual;
+        if (street) street.required = !!showManual;
+      }
+      form.querySelectorAll('[data-test-alarm-mode]').forEach(function (radio) {
+        radio.addEventListener('change', syncMode);
+      });
+      syncMode();
+    })();
+  </script>
 </main>
 </html>

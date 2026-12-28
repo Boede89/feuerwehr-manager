@@ -268,6 +268,46 @@ public class AdminPanelController {
         }
     }
 
+    @GetMapping("/users/{id}/vehicle-password")
+    @ResponseBody
+    public ResponseEntity<Map<String, String>> revealVehiclePassword(
+            @AuthenticationPrincipal AppUserDetails actor, @PathVariable long id) {
+        try {
+            String password = vehicleAccountService.revealPassword(id, actor);
+            return ResponseEntity.ok(Map.of("password", password));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
+        }
+    }
+
+    @PostMapping("/users/{id}/vehicle-password")
+    public String changeVehiclePassword(
+            @AuthenticationPrincipal AppUserDetails actor,
+            @PathVariable long id,
+            @RequestParam(name = "scope") String scope,
+            @RequestParam(name = "unit", required = false) Long unitId,
+            @RequestParam(name = "passwordDelivery", defaultValue = "generate") String passwordDelivery,
+            @RequestParam(required = false) String newPassword,
+            HttpServletRequest request,
+            RedirectAttributes redirectAttributes) {
+        try {
+            boolean generate = !"manual".equals(passwordDelivery);
+            String password = vehicleAccountService.changePassword(id, newPassword, generate, actor, request);
+            redirectAttributes.addFlashAttribute("saved", true);
+            redirectAttributes.addFlashAttribute("message", "Fahrzeugpasswort wurde geändert. Neues Passwort: " + password);
+            redirectAttributes.addFlashAttribute("vehicleAccountPassword", password);
+            userService.findByIdWithUnit(id).ifPresent(user -> {
+                redirectAttributes.addFlashAttribute("vehicleAccountUsername", user.getUsername());
+                redirectAttributes.addFlashAttribute(
+                        "vehicleAccountVehicleName",
+                        user.getDisplayName() != null ? user.getDisplayName() : user.getUsername());
+            });
+        } catch (IllegalArgumentException e) {
+            redirectAttributes.addFlashAttribute("error", e.getMessage());
+        }
+        return redirectAfterUser(scope, unitId, actor);
+    }
+
     @PostMapping("/users/{id}")
     public String updateUser(
             @AuthenticationPrincipal AppUserDetails actor,

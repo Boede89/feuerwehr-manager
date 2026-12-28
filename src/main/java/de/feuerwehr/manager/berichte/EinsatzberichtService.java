@@ -15,6 +15,7 @@ import de.feuerwehr.manager.divera.DiveraService;
 import de.feuerwehr.manager.unit.UnitDiveraSettings;
 import de.feuerwehr.manager.unit.UnitDiveraSettingsRepository;
 import de.feuerwehr.manager.leitstellen.LeitstellenMailPollSessionService;
+import de.feuerwehr.manager.einsatzapp.VehicleTestPersonnelIds;
 import de.feuerwehr.manager.personal.Person;
 import de.feuerwehr.manager.personal.PersonRepository;
 import de.feuerwehr.manager.personal.PersonalService;
@@ -944,6 +945,56 @@ public class EinsatzberichtService {
         importDiveraPersonnel(saved, details, unitId);
         leitstellenMailPollSessionService.startAfterDiveraCreate(unitId, saved.getId());
         return true;
+    }
+
+    @Transactional
+    public IncidentReport createDraftFromVehicleTestAlarm(
+            long unitId, DiveraAlarmDetails details, java.util.Collection<Long> vehicleIds) {
+        if (details == null || details.alarmId() <= 0) {
+            throw new IllegalArgumentException("Testalarm ohne gültige Alarm-ID.");
+        }
+        Optional<IncidentReport> existing =
+                incidentReportRepository.findByUnitIdAndDiveraAlarmId(unitId, details.alarmId(), true);
+        if (existing.isPresent()) {
+            return existing.get();
+        }
+        IncidentReport report = newDraft(unitId);
+        applyDiveraDetails(report, details, unitId);
+        report.setStatus(IncidentReportStatus.ENTWURF);
+        report.setDiveraAlarmId(details.alarmId());
+        report.setDiveraForeignId(details.externalId());
+        report.setIncidentNumber(suggestIncidentNumber(unitId, report.getIncidentDate()));
+        report.setCreatedByName("Fahrzeug-Testalarm");
+        IncidentReport saved = incidentReportRepository.save(report);
+        markVehicleTestVehicles(saved, unitId, vehicleIds);
+        importVehicleTestPersonnel(saved, details, unitId);
+        return saved;
+    }
+
+    @Transactional
+    public void deleteVehicleTestAlarmReport(long unitId, long alarmId, Long reportId) {
+        Optional<IncidentReport> report = Optional.empty();
+        if (reportId != null && reportId > 0) {
+            report = incidentReportRepository.findByIdAndUnitId(reportId, unitId, true);
+        }
+        if (report.isEmpty() && alarmId > 0) {
+            report = incidentReportRepository.findByUnitIdAndDiveraAlarmId(unitId, alarmId, true);
+        }
+        if (report.isEmpty()) {
+            return;
+        }
+        IncidentReport existing = report.get();
+        if (existing.getDiveraAlarmId() == null || existing.getDiveraAlarmId() < 8_100_000_000L) {
+            return;
+        }
+        long id = existing.getId();
+        atemschutzService.deleteIncidentPaFitnessRecords(id);
+        atemschutzService.deleteIncidentCsaFitnessRecords(id);
+        incidentReportPersonnelRepository.deleteByIncidentReportId(id);
+        incidentReportVehicleRepository.deleteByIncidentReportId(id);
+        incidentReportEquipmentRepository.deleteByIncidentReportId(id);
+        einsatzberichtAttachmentService.deleteAllForReport(id);
+        incidentReportRepository.delete(existing);
     }
 
     @Transactional
@@ -2348,7 +2399,73 @@ public class EinsatzberichtService {
         return IncidentPersonnelRefs.displayNameForUcr(ucrId);
     }
 
+    private void markVehicleTestVehicles(IncidentReport report, long unitId, java.util.Collection<Long> vehicleIds) {
+        if (vehicleIds == null || vehicleIds.isEmpty()) {
+            return;
+        }
+        for (Long vehicleId : vehicleIds) {
+            if (vehicleId == null) {
+                continue;
+            }
+            vehicleRepository.findByIdAndUnitId(vehicleId, unitId).ifPresent(vehicle -> {
+                IncidentReportVehicle row = new IncidentReportVehicle();
+                row.setIncidentReport(report);
+                row.setVehicle(vehicle);
+                row.setVehicleName(vehicle.getName());
+                row.setInvolved(true);
+                incidentReportVehicleRepository.save(row);
+            });
+        }
+    }
+
+    private void importVehicleTestPersonnel(IncidentReport report, DiveraAlarmDetails details, long unitId) {
+        if (details.answeredHits() == null || details.answeredHits().isEmpty()) {
+            return;
+        }
+        boolean testData = testModeService.isEnabled();
+        Set<Long> assigned = new HashSet<>();
+        for (var hit : details.answeredHits()) {
+            if (hit.ucrId() == null || hit.ucrId().isBlank()) {
+                continue;
+            }
+            long ucrId;
+            try {
+                ucrId = Long.parseLong(hit.ucrId().trim());
+            } catch (NumberFormatException e) {
+                continue;
+            }
+            Optional<Person> personOpt = resolvePersonForDiveraUcr(unitId, ucrId, testData);
+            IncidentReportPersonnel row = new IncidentReportPersonnel();
+            row.setIncidentReport(report);
+            row.setDiveraUcrId(hit.ucrId().trim());
+            row.setSource(IncidentPersonnelSource.DIVERA);
+            if (personOpt.isPresent()) {
+                Person person = personOpt.get();
+                if (!assigned.add(person.getId())) {
+                    continue;
+                }
+                row.setPerson(person);
+                row.setDisplayName(person.anwesenheitDisplayName());
+            } else {
+                row.setDisplayName(hit.displayName() != null ? hit.displayName() : hit.ucrId());
+            }
+            incidentReportPersonnelRepository.save(row);
+        }
+        report.setStrengthCrew(assigned.size());
+        incidentReportRepository.save(report);
+    }
+
     private Optional<Person> resolvePersonForDiveraUcr(long unitId, long ucrId, boolean testData) {
+        Long syntheticPersonId = VehicleTestPersonnelIds.personIdFromSyntheticUcr(ucrId);
+        if (syntheticPersonId != null) {
+            Optional<Person> synthetic = personRepository.findById(syntheticPersonId)
+                    .filter(person -> person.getAnonymizedAt() == null)
+                    .filter(person -> person.getUnit() != null && person.getUnit().getId() == unitId)
+                    .filter(person -> person.isTestData() == testData);
+            if (synthetic.isPresent()) {
+                return synthetic;
+            }
+        }
         String ucr = String.valueOf(ucrId);
         Optional<Person> ownUnit = personRepository.findByUnitIdAndDiveraUcrId(unitId, ucr, testData);
         if (ownUnit.isPresent()) {

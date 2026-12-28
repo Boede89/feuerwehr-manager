@@ -50,6 +50,7 @@ public class UserManagementService {
     private final UserUnitFunctionRepository userUnitFunctionRepository;
     private final UserPermissionOverrideRepository permissionOverrideRepository;
     private final UserTotpService userTotpService;
+    private final VehicleAccountService vehicleAccountService;
 
     public List<User> listAccounts(AppUserDetails actor) {
         return listAccounts(actor, null);
@@ -254,7 +255,8 @@ public class UserManagementService {
         }
         accessControlService.requireCanManageUser(actor, user);
         user.setPasswordHash(passwordEncoder.encode(plainPassword));
-        user.setMustChangePassword(requireChangeOnNextLogin);
+        user.setMustChangePassword(user.isVehicleAccount() ? false : requireChangeOnNextLogin);
+        vehicleAccountService.rememberPassword(user, plainPassword);
         userRepository.save(user);
         auditService.record(
                 AuditEventType.PASSWORD_CHANGED,
@@ -289,6 +291,7 @@ public class UserManagementService {
         }
         user.setPasswordHash(passwordEncoder.encode(newPassword));
         user.setMustChangePassword(false);
+        vehicleAccountService.rememberPassword(user, newPassword);
         userRepository.save(user);
     }
 
@@ -350,6 +353,9 @@ public class UserManagementService {
         accessControlService.requireCanManageUser(actor, user);
         if (user.getAnonymizedAt() != null) {
             throw new IllegalArgumentException("Konto wurde gelöscht");
+        }
+        if (user.isVehicleAccount()) {
+            throw new IllegalArgumentException("Für Fahrzeugbenutzer werden keine RFID-Chips benötigt.");
         }
         String normalized = RfidCardUidNormalizer.normalize(rawCardUid);
         if (!RfidCardUidNormalizer.isValid(normalized)) {

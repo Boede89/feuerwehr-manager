@@ -114,6 +114,16 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     boolean existsByVehicle_IdAndAnonymizedAtIsNull(long vehicleId);
 
+    @Query("""
+            SELECT u FROM User u
+            LEFT JOIN FETCH u.vehicle
+            WHERE u.anonymizedAt IS NULL
+              AND u.vehicleAccount = TRUE
+              AND u.unit.id = :unitId
+            ORDER BY u.displayName, u.username
+            """)
+    List<User> findVehicleAccountsByUnitId(@Param("unitId") long unitId);
+
     long countByRoleAndActiveTrueAndAnonymizedAtIsNull(UserRole role);
 
     @Query("""

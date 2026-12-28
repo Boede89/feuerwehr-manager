@@ -100,6 +100,10 @@ public class User {
     @JoinColumn(name = "vehicle_id")
     private Vehicle vehicle;
 
+    /** Wiederherstellbares Fahrzeugpasswort (AES-GCM), nur bei Fahrzeugkonten. */
+    @Column(name = "vehicle_password_enc", length = 512)
+    private String vehiclePasswordEnc;
+
     @Column(nullable = false)
     private boolean active = true;
 

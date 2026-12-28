@@ -142,6 +142,18 @@ Das `fcmToken` kommt **von der Android-App** (Phase 3), nicht aus der Dienstkont
 3. Android Studio → Ordner `android/einsatzapp` öffnen
 4. App installieren → **Server-Adresse** eintragen → anmelden
 
+## Fahrzeugbenutzer und Testalarm
+
+Fahrzeugkonten werden unter **Admin → Benutzer → Fahrzeugbenutzer anlegen** erzeugt. Das Passwort kann dort später erneut angezeigt und geändert werden. RFID-Chips sind für Fahrzeugbenutzer nicht vorgesehen.
+
+Unter **Einsatz-App** kann ein Testalarm an ausgewählte Fahrzeuge gesendet werden:
+
+- Zufallsdaten oder manuelle Eingabe
+- Die Adresse liegt immer im Ort der Einheit
+- Rückmeldungen kommen von echten Personen der Einheit
+- Zum Testalarm wird ein Einsatzbericht angelegt
+- Beim Beenden des Testalarms wird dieser Bericht wieder gelöscht
+
 ## Push im Testmodus testen
 
 1. **Voraussetzungen:** Modul Einsatz-App aktiv, Push in Schnittstellen eingeschaltet, FCM-Dienstkonto hochgeladen, Android-App installiert und angemeldet (gleiche Einheit, Berechtigung `einsatzapp.read`).

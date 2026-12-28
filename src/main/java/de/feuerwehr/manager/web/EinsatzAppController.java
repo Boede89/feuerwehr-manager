@@ -1,6 +1,9 @@
 package de.feuerwehr.manager.web;
 
 import de.feuerwehr.manager.einsatzapp.EinsatzAppSettingsService;
+import de.feuerwehr.manager.einsatzapp.EinsatzAppVehicleTestAlarmService;
+import de.feuerwehr.manager.einsatzapp.EinsatzAppVehicleTestAlarmService.StartRequest;
+import de.feuerwehr.manager.einsatzapp.EinsatzAppVehicleTestAlarmService.StartedAlarm;
 import de.feuerwehr.manager.einsatzapp.EinsatzappPushLog;
 import de.feuerwehr.manager.security.AccessControlService;
 import de.feuerwehr.manager.security.AppUserDetails;
@@ -15,6 +18,8 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
@@ -29,6 +34,7 @@ public class EinsatzAppController {
     private final AccessControlService accessControlService;
     private final UserPermissionService userPermissionService;
     private final EinsatzAppSettingsService einsatzAppSettingsService;
+    private final EinsatzAppVehicleTestAlarmService vehicleTestAlarmService;
 
     @GetMapping
     public String index(
@@ -49,11 +55,76 @@ public class EinsatzAppController {
             model.addAttribute("registeredUsers", einsatzAppSettingsService.listRegisteredUsers(unit.getId()));
             List<EinsatzappPushLog> recentPushLog = einsatzAppSettingsService.recentPushLog(unit.getId());
             model.addAttribute("recentPushLog", recentPushLog);
+            model.addAttribute("vehicleTestTargets", vehicleTestAlarmService.listTargetVehicles(unit.getId()));
+            model.addAttribute("openVehicleTestAlarms", vehicleTestAlarmService.listOpen(unit.getId()));
+            model.addAttribute("unitCity", unit.getPostalCity());
             return "einsatzapp/index";
         } catch (IllegalArgumentException e) {
             redirectAttributes.addFlashAttribute("error", e.getMessage());
             return redirectHome(unitId);
         }
+    }
+
+    @PostMapping("/test-alarm")
+    public String startTestAlarm(
+            @AuthenticationPrincipal AppUserDetails actor,
+            @RequestParam(name = "unit") long unitId,
+            @RequestParam(name = "dataMode", defaultValue = "random") String dataMode,
+            @RequestParam(required = false) String title,
+            @RequestParam(required = false) String text,
+            @RequestParam(required = false) String street,
+            @RequestParam(required = false) String houseNumber,
+            @RequestParam(required = false) String reporterName,
+            @RequestParam(required = false) String reporterPhone,
+            @RequestParam(name = "vehicleIds", required = false) List<Long> vehicleIds,
+            RedirectAttributes redirectAttributes) {
+        try {
+            accessControlService.requireSuperAdmin(actor);
+            StartedAlarm started = vehicleTestAlarmService.start(
+                    unitId,
+                    new StartRequest(
+                            !"manual".equals(dataMode),
+                            title,
+                            text,
+                            street,
+                            houseNumber,
+                            reporterName,
+                            reporterPhone,
+                            vehicleIds),
+                    actor);
+            String message = "Testalarm wurde an die ausgewählten Fahrzeuge gesendet.";
+            if (started.reportId() != null) {
+                message += " Einsatzbericht "
+                        + (started.reportNumber() != null ? started.reportNumber() : "#" + started.reportId())
+                        + " wurde angelegt.";
+            }
+            redirectAttributes.addFlashAttribute("saved", true);
+            redirectAttributes.addFlashAttribute("message", message);
+            if (started.reportId() != null) {
+                redirectAttributes.addFlashAttribute("vehicleTestReportId", started.reportId());
+            }
+        } catch (IllegalArgumentException e) {
+            redirectAttributes.addFlashAttribute("error", e.getMessage());
+        }
+        return "redirect:/einsatzapp?unit=" + unitId;
+    }
+
+    @PostMapping("/test-alarm/{id}/close")
+    public String closeTestAlarm(
+            @AuthenticationPrincipal AppUserDetails actor,
+            @PathVariable long id,
+            @RequestParam(name = "unit") long unitId,
+            RedirectAttributes redirectAttributes) {
+        try {
+            accessControlService.requireSuperAdmin(actor);
+            vehicleTestAlarmService.close(unitId, id, actor);
+            redirectAttributes.addFlashAttribute("saved", true);
+            redirectAttributes.addFlashAttribute(
+                    "message", "Testalarm wurde beendet. Der zugehörige Einsatzbericht wurde gelöscht.");
+        } catch (IllegalArgumentException e) {
+            redirectAttributes.addFlashAttribute("error", e.getMessage());
+        }
+        return "redirect:/einsatzapp?unit=" + unitId;
     }
 
     private Unit resolveUnit(Long unitId, AppUserDetails actor, Model model) {

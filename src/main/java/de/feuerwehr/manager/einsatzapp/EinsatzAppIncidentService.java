@@ -172,7 +172,7 @@ public class EinsatzAppIncidentService {
         List<PersonHit> responses = new ArrayList<>();
         if (details != null && details.answeredHits() != null) {
             for (DiveraPersonnelHit hit : details.answeredHits()) {
-                Person person = hit.ucrId() != null ? personByUcr.get(hit.ucrId()) : null;
+                Person person = resolveHitPerson(hit, personByUcr, personById);
                 if (person == null) {
                     continue;
                 }
@@ -402,8 +402,39 @@ public class EinsatzAppIncidentService {
         positionRepository.save(row);
     }
 
-    /** Übernimmt App-Besatzung und Kurzbericht, sobald der Einsatzbericht-Entwurf existiert. */
     @Transactional
+    public void deleteAlarmData(long unitId, long alarmId) {
+        for (EinsatzappBerichtPhoto photo : photoRepository.findByUnitIdAndAlarmIdOrderByCreatedAtAsc(unitId, alarmId)) {
+            try {
+                Files.deleteIfExists(photoDir(unitId, alarmId).resolve(photo.getStoredName()));
+            } catch (IOException ignored) {
+                // Datenbankeintrag trotzdem entfernen.
+            }
+            photoRepository.delete(photo);
+        }
+        try {
+            Path dir = photoDir(unitId, alarmId);
+            if (Files.isDirectory(dir)) {
+                try (var stream = Files.list(dir)) {
+                    stream.forEach(path -> {
+                        try {
+                            Files.deleteIfExists(path);
+                        } catch (IOException ignored) {
+                            // Restverzeichnis darf stehen bleiben.
+                        }
+                    });
+                }
+                Files.deleteIfExists(dir);
+            }
+        } catch (IOException ignored) {
+            // Alarmdaten in der Datenbank trotzdem entfernen.
+        }
+        crewRepository.deleteByUnitIdAndAlarmId(unitId, alarmId);
+        rueckmeldungRepository.deleteByUnitIdAndAlarmId(unitId, alarmId);
+        berichtRepository.findById(new EinsatzappBericht.Key(unitId, alarmId)).ifPresent(berichtRepository::delete);
+    }
+
+    /** Übernimmt App-Besatzung und Kurzbericht, sobald der Einsatzbericht-Entwurf existiert. */
     public void applyStoredIncidentData(long unitId, long alarmId) {
         syncCrewToDraftReport(unitId, alarmId);
         berichtRepository.findById(new EinsatzappBericht.Key(unitId, alarmId)).ifPresent(bericht -> {
@@ -636,6 +667,19 @@ public class EinsatzAppIncidentService {
         return normalized.contains("nicht") && normalized.contains("verfugbar")
                 || normalized.contains("nicht verfuegbar")
                 || normalized.contains("nicht verfügbar");
+    }
+
+    private static Person resolveHitPerson(
+            DiveraPersonnelHit hit, Map<String, Person> personByUcr, Map<Long, Person> personById) {
+        if (hit == null || hit.ucrId() == null) {
+            return null;
+        }
+        Person person = personByUcr.get(hit.ucrId());
+        if (person != null) {
+            return person;
+        }
+        Long syntheticId = VehicleTestPersonnelIds.personIdFromSyntheticUcr(hit.ucrId());
+        return syntheticId != null ? personById.get(syntheticId) : null;
     }
 
     private static String tabletName(Person person) {

@@ -5,6 +5,7 @@ import de.feuerwehr.manager.dsgvo.AuditService;
 import de.feuerwehr.manager.security.AccessControlService;
 import de.feuerwehr.manager.security.AppUserDetails;
 import de.feuerwehr.manager.security.SecurityProperties;
+import de.feuerwehr.manager.security.TotpSecretCodec;
 import de.feuerwehr.manager.settings.TestModeService;
 import de.feuerwehr.manager.technik.Vehicle;
 import de.feuerwehr.manager.technik.VehicleRepository;
@@ -35,6 +36,7 @@ public class VehicleAccountService {
     private final AccessControlService accessControlService;
     private final TestModeService testModeService;
     private final AuditService auditService;
+    private final TotpSecretCodec totpSecretCodec;
 
     public record CreatedVehicleAccount(User user, String username, String password, String vehicleName) {}
 
@@ -76,6 +78,7 @@ public class VehicleAccountService {
         user.setMustChangePassword(false);
         user.setVehicleAccount(true);
         user.setVehicle(vehicle);
+        rememberPassword(user, password);
         User saved = userRepository.save(user);
 
         UserPermissionOverride grant = new UserPermissionOverride();
@@ -91,6 +94,76 @@ public class VehicleAccountService {
                 request,
                 "Fahrzeugbenutzer angelegt");
         return new CreatedVehicleAccount(saved, username, password, vehicle.getName());
+    }
+
+    @Transactional(readOnly = true)
+    public String revealPassword(long userId, AppUserDetails actor) {
+        User user = requireVehicleAccount(userId, actor);
+        if (user.getVehiclePasswordEnc() == null || user.getVehiclePasswordEnc().isBlank()) {
+            throw new IllegalArgumentException(
+                    "Für dieses Fahrzeugkonto ist noch kein einsehbares Passwort gespeichert. Bitte zuerst ein neues Passwort setzen.");
+        }
+        try {
+            String password = totpSecretCodec.decode(user.getVehiclePasswordEnc());
+            if (password == null || password.isBlank()) {
+                throw new IllegalArgumentException("Passwort konnte nicht gelesen werden.");
+            }
+            return password;
+        } catch (IllegalStateException e) {
+            throw new IllegalArgumentException(
+                    "Passwort konnte nicht entschlüsselt werden. Bitte ein neues Passwort setzen.");
+        }
+    }
+
+    @Transactional
+    public String changePassword(
+            long userId,
+            String newPassword,
+            boolean generate,
+            AppUserDetails actor,
+            HttpServletRequest request) {
+        User user = requireVehicleAccount(userId, actor);
+        String password = generate ? generatePassword() : newPassword;
+        int min = Math.max(10, securityProperties.minPasswordLength());
+        if (password == null || password.length() < min) {
+            throw new IllegalArgumentException("Passwort mindestens " + min + " Zeichen");
+        }
+        user.setPasswordHash(passwordEncoder.encode(password));
+        user.setMustChangePassword(false);
+        rememberPassword(user, password);
+        userRepository.save(user);
+        auditService.record(
+                AuditEventType.PASSWORD_CHANGED,
+                actor.getUserId(),
+                user.getId(),
+                request,
+                "Fahrzeugpasswort durch Administrator geändert");
+        return password;
+    }
+
+    public void rememberPassword(User user, String plainPassword) {
+        if (user == null || !user.isVehicleAccount() || plainPassword == null || plainPassword.isBlank()) {
+            return;
+        }
+        user.setVehiclePasswordEnc(totpSecretCodec.encode(plainPassword));
+    }
+
+    private User requireVehicleAccount(long userId, AppUserDetails actor) {
+        accessControlService.requireAdminLevel(actor);
+        User user = userRepository
+                .findByIdWithUnitAndVehicle(userId)
+                .orElseThrow(() -> new IllegalArgumentException("Benutzer nicht gefunden"));
+        if (user.getAnonymizedAt() != null) {
+            throw new IllegalArgumentException("Konto wurde gelöscht");
+        }
+        if (!user.isVehicleAccount()) {
+            throw new IllegalArgumentException("Das ist kein Fahrzeugbenutzer");
+        }
+        if (user.getUnit() != null) {
+            accessControlService.requireUnitAccess(actor, user.getUnit().getId());
+        }
+        accessControlService.requireCanManageUser(actor, user);
+        return user;
     }
 
     private String allocateUsername(String vehicleName) {

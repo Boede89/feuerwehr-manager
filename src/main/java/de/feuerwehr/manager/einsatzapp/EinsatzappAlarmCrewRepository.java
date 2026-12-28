@@ -9,4 +9,6 @@ public interface EinsatzappAlarmCrewRepository extends JpaRepository<EinsatzappA
     List<EinsatzappAlarmCrew> findByUnitIdAndAlarmId(long unitId, long alarmId);
 
     Optional<EinsatzappAlarmCrew> findByUnitIdAndAlarmIdAndPersonId(long unitId, long alarmId, long personId);
+
+    void deleteByUnitIdAndAlarmId(long unitId, long alarmId);
 }

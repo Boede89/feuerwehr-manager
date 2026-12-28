@@ -5,6 +5,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import de.feuerwehr.manager.divera.DiveraAlarmDetailsMapper;
 import de.feuerwehr.manager.divera.DiveraAlarmDetailsMapper.DiveraAlarmDetails;
+import de.feuerwehr.manager.einsatzapp.EinsatzappVehicleTestAlarm;
+import de.feuerwehr.manager.einsatzapp.EinsatzappVehicleTestAlarmRepository;
 import de.feuerwehr.manager.settings.TestModeService;
 import de.feuerwehr.manager.unit.UnitDiveraSettings;
 import de.feuerwehr.manager.unit.UnitDiveraSettingsRepository;
@@ -31,13 +33,16 @@ public class DiveraService {
     private final TestModeService testModeService;
     private final ManualAlarmService manualAlarmService;
     private final ManualAlarmRepository manualAlarmRepository;
+    private final EinsatzappVehicleTestAlarmRepository vehicleTestAlarmRepository;
 
     @Transactional(readOnly = true)
     public DiveraAlarmsResponse getAlarmsForUnit(long unitId) {
         List<DiveraAlarmSummary> manualAlarms = manualAlarmService.listActiveSummariesForUnit(unitId);
+        List<DiveraAlarmSummary> vehicleTestAlarms = listOpenVehicleTestSummaries(unitId);
         if (testModeService.isEnabled()) {
             List<DiveraAlarmSummary> running = testDiveraAlarmService.listOpenSummariesForUnit(unitId);
-            return DiveraAlarmsResponse.ok(manualAlarmService.mergeInto(running, manualAlarms));
+            return DiveraAlarmsResponse.ok(
+                    mergeVehicleTestAlarms(vehicleTestAlarms, manualAlarmService.mergeInto(running, manualAlarms)));
         }
 
         DiveraAlarmsResponse apiResponse = diveraSettingsRepository
@@ -47,12 +52,14 @@ public class DiveraService {
 
         DiveraAlarmsResponse openApi = withoutClosedAlarms(apiResponse);
         if (!openApi.success()) {
-            if (manualAlarms.isEmpty()) {
+            List<DiveraAlarmSummary> fallback = mergeVehicleTestAlarms(vehicleTestAlarms, manualAlarms);
+            if (fallback.isEmpty()) {
                 return openApi;
             }
-            return DiveraAlarmsResponse.ok(manualAlarms);
+            return DiveraAlarmsResponse.ok(fallback);
         }
-        return DiveraAlarmsResponse.ok(manualAlarmService.mergeInto(openApi.alarms(), manualAlarms));
+        return DiveraAlarmsResponse.ok(mergeVehicleTestAlarms(
+                vehicleTestAlarms, manualAlarmService.mergeInto(openApi.alarms(), manualAlarms)));
     }
 
     private static DiveraAlarmsResponse withoutClosedAlarms(DiveraAlarmsResponse response) {
@@ -140,6 +147,10 @@ public class DiveraService {
         if (alarmId <= 0) {
             return Optional.empty();
         }
+        Optional<DiveraAlarmDetails> vehicleTest = findVehicleTestDetails(unitId, alarmId);
+        if (vehicleTest.isPresent()) {
+            return vehicleTest;
+        }
         Optional<DiveraAlarmDetails> manual = manualAlarmService.findDetails(unitId, alarmId);
         if (manual.isPresent()) {
             return manual;
@@ -211,6 +222,45 @@ public class DiveraService {
                     }
                 })
                 .filter(DiveraAlarmDetailsMapper::hasPersonnelResponses);
+    }
+
+    private List<DiveraAlarmSummary> listOpenVehicleTestSummaries(long unitId) {
+        List<DiveraAlarmSummary> alarms = new ArrayList<>();
+        for (EinsatzappVehicleTestAlarm alarm :
+                vehicleTestAlarmRepository.findByUnitIdAndClosedFalseOrderByCreatedAtDesc(unitId)) {
+            alarms.add(DiveraAlarmSummary.fromTestAlarm(
+                    alarm.getAlarmId(),
+                    alarm.getId(),
+                    alarm.getTitle(),
+                    alarm.getAlarmText(),
+                    alarm.getAddress(),
+                    alarm.getDateEpochSeconds(),
+                    alarm.getTsCreateSeconds(),
+                    alarm.isClosed()));
+        }
+        return alarms;
+    }
+
+    private static List<DiveraAlarmSummary> mergeVehicleTestAlarms(
+            List<DiveraAlarmSummary> vehicleTestAlarms, List<DiveraAlarmSummary> other) {
+        if (vehicleTestAlarms == null || vehicleTestAlarms.isEmpty()) {
+            return other != null ? other : List.of();
+        }
+        List<DiveraAlarmSummary> merged = new ArrayList<>(vehicleTestAlarms);
+        if (other != null) {
+            merged.addAll(other);
+        }
+        return merged;
+    }
+
+    private Optional<DiveraAlarmDetails> findVehicleTestDetails(long unitId, long alarmId) {
+        return vehicleTestAlarmRepository.findByUnitIdAndAlarmId(unitId, alarmId).flatMap(alarm -> {
+            try {
+                return DiveraAlarmDetailsMapper.fromWebhookJson(objectMapper.readTree(alarm.getRawJson()));
+            } catch (Exception e) {
+                return Optional.empty();
+            }
+        });
     }
 
     private String buildTestAlarmPayload(TestDiveraAlarm alarm) {

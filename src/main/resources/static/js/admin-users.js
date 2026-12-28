@@ -640,4 +640,44 @@
   }
 
   initSelfRegistrationToggle();
+
+  document.querySelectorAll('[data-reveal-vehicle-password]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var userId = btn.getAttribute('data-user-id');
+      var username = btn.getAttribute('data-username') || '';
+      if (!userId) return;
+      fetch('/admin/users/' + userId + '/vehicle-password', {
+        headers: { 'X-Requested-With': 'XMLHttpRequest' }
+      })
+        .then(function (res) {
+          return res.json().then(function (body) {
+            return { ok: res.ok, body: body };
+          });
+        })
+        .then(function (result) {
+          if (!result.ok) {
+            window.alert(result.body && result.body.message ? result.body.message : 'Passwort konnte nicht gelesen werden.');
+            return;
+          }
+          window.alert('Fahrzeugbenutzer ' + username + '\nPasswort: ' + result.body.password);
+        })
+        .catch(function () {
+          window.alert('Passwort konnte nicht gelesen werden.');
+        });
+    });
+  });
+
+  var vehiclePwForm = document.getElementById('form-vehicle-pw');
+  if (vehiclePwForm) {
+    vehiclePwForm.querySelectorAll('input[name="passwordDelivery"]').forEach(function (radio) {
+      radio.addEventListener('change', function () {
+        var manual = vehiclePwForm.querySelector('input[name="passwordDelivery"][value="manual"]');
+        var field = document.getElementById('vehicle-pw-manual-field');
+        var input = document.getElementById('vehicle-pw-value');
+        var showManual = manual && manual.checked;
+        if (field) field.hidden = !showManual;
+        if (input) input.required = !!showManual;
+      });
+    });
+  }
 })();
