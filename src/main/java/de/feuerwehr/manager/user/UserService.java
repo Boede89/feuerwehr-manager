@@ -129,6 +129,8 @@ public class UserService {
         user.setPrivacyNoticeAcceptedAt(null);
         user.setPasswordHash(null);
         user.setActive(false);
+        user.setVehicle(null);
+        user.setVehicleAccount(false);
         user.setAnonymizedAt(Instant.now());
         rfidCardRepository.findByUserId(userId).forEach(card -> card.setActive(false));
         userRepository.save(user);

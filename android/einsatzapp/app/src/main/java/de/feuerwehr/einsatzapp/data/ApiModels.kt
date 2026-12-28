@@ -46,6 +46,75 @@ data class DiveraAlarmsResponse(
     val alarms: List<DiveraAlarmSummary> = emptyList(),
 )
 
+data class IncidentDetailResponse(
+    val success: Boolean = false,
+    val message: String? = null,
+    val alarmId: Long = 0,
+    val title: String? = null,
+    val text: String? = null,
+    val address: String? = null,
+    val district: String? = null,
+    val reporterName: String? = null,
+    val reporterPhone: String? = null,
+    val dateEpochSeconds: Long = 0,
+    val closed: Boolean = false,
+    val lat: Double? = null,
+    val lng: Double? = null,
+    val defaultVehicleId: Long? = null,
+    val defaultVehicleName: String? = null,
+    val totalStrength: String? = null,
+    val vehicles: List<VehicleTileDto> = emptyList(),
+    val responses: List<PersonHitDto> = emptyList(),
+    val roster: List<RosterPersonDto> = emptyList(),
+    val vehicleStatuses: List<VehicleStatusDto> = emptyList(),
+    val rueckmeldungen: List<RueckmeldungDto> = emptyList(),
+    val kurzbericht: String? = null,
+    val photos: List<PhotoDto> = emptyList(),
+)
+
+data class VehicleTileDto(
+    val vehicleId: Long,
+    val name: String,
+    val strength: String,
+)
+
+data class PersonHitDto(
+    val personId: Long,
+    val name: String,
+    val statusLabel: String? = null,
+    val unavailable: Boolean = false,
+    val vehicleId: Long? = null,
+    val vehicleName: String? = null,
+)
+
+data class RosterPersonDto(
+    val personId: Long,
+    val name: String,
+    val hint: String? = null,
+)
+
+data class VehicleStatusDto(
+    val vehicleId: Long,
+    val name: String,
+    val status: String? = null,
+    val detail: String? = null,
+    val lat: Double? = null,
+    val lng: Double? = null,
+    val ageSeconds: Long? = null,
+)
+
+data class RueckmeldungDto(
+    val id: Long,
+    val time: String? = null,
+    val text: String? = null,
+    val vehicleLabel: String? = null,
+)
+
+data class PhotoDto(
+    val id: Long,
+    val name: String? = null,
+)
+
 data class DiveraAlarmSummary(
     val id: Long,
     val title: String? = null,

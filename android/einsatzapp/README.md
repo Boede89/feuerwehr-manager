@@ -26,6 +26,8 @@ MP3-Dateien in `alarm-tones-source/` ablegen, dann `scripts/install-alarm-tones.
 3. Android Studio: **File → Open** → Ordner `android/einsatzapp`
 4. Gradle Sync, dann auf Gerät installieren
 
+Auf einem neuen PC zuerst Android Studio von https://developer.android.com/studio installieren und im Setup-Assistenten das Android SDK mitinstallieren. Danach das Tablet per USB verbinden, USB-Debugging einschalten und in Android Studio auf Run tippen.
+
 ## Ablauf in der App
 
 1. Server-Adresse eintragen & testen

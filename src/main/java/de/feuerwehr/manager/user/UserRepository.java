@@ -88,12 +88,31 @@ public interface UserRepository extends JpaRepository<User, Long> {
             SELECT u FROM User u
             LEFT JOIN FETCH u.unit
             LEFT JOIN FETCH u.organizationalRole
+            LEFT JOIN FETCH u.vehicle
             WHERE u.anonymizedAt IS NULL
               AND u.unit.id = :unitId
               AND u.role IN ('USER', 'UNIT_ADMIN', 'SUPER_ADMIN')
             ORDER BY u.username
             """)
     List<User> findUnitScopedAccountsByUnitId(@Param("unitId") long unitId);
+
+    @Query("""
+            SELECT u FROM User u
+            LEFT JOIN FETCH u.unit
+            LEFT JOIN FETCH u.vehicle
+            WHERE u.id = :id
+            """)
+    Optional<User> findByIdWithUnitAndVehicle(@Param("id") long id);
+
+    @Query("""
+            SELECT u.vehicle.id FROM User u
+            WHERE u.anonymizedAt IS NULL
+              AND u.vehicle IS NOT NULL
+              AND u.unit.id = :unitId
+            """)
+    List<Long> findActiveVehicleIdsByUnitId(@Param("unitId") long unitId);
+
+    boolean existsByVehicle_IdAndAnonymizedAtIsNull(long vehicleId);
 
     long countByRoleAndActiveTrueAndAnonymizedAtIsNull(UserRole role);
 

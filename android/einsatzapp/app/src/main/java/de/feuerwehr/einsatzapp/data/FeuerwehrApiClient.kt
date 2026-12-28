@@ -123,6 +123,158 @@ class FeuerwehrApiClient {
         }
     }
 
+    suspend fun fetchIncident(
+        baseUrl: String,
+        sessionCookie: String,
+        unitId: Long,
+        alarmId: Long,
+    ): Result<IncidentDetailResponse> = runCatching {
+        val request = authorizedGet(
+            "${normalize(baseUrl)}/api/v1/einsatzapp/units/$unitId/alarms/$alarmId",
+            sessionCookie,
+        )
+        http.newCall(request).execute().use { response ->
+            val parsed = parseJson(response, IncidentDetailResponse::class.java)
+            if (!response.isSuccessful || !parsed.success) {
+                throw IllegalStateException(parsed.message ?: "Einsatzdetails nicht abrufbar")
+            }
+            parsed
+        }
+    }
+
+    suspend fun assignCrew(
+        baseUrl: String,
+        sessionCookie: String,
+        unitId: Long,
+        alarmId: Long,
+        personId: Long,
+        vehicleId: Long,
+    ): Result<Unit> = postJson(
+        baseUrl,
+        sessionCookie,
+        "/api/v1/einsatzapp/units/$unitId/alarms/$alarmId/crew",
+        """{"personId":$personId,"vehicleId":$vehicleId}""",
+    )
+
+    suspend fun sendRueckmeldung(
+        baseUrl: String,
+        sessionCookie: String,
+        unitId: Long,
+        alarmId: Long,
+        text: String,
+    ): Result<Unit> = postJson(
+        baseUrl,
+        sessionCookie,
+        "/api/v1/einsatzapp/units/$unitId/alarms/$alarmId/rueckmeldungen",
+        moshi.adapter(TextBody::class.java).toJson(TextBody(text)),
+    )
+
+    suspend fun saveBericht(
+        baseUrl: String,
+        sessionCookie: String,
+        unitId: Long,
+        alarmId: Long,
+        text: String,
+    ): Result<Unit> = runCatching {
+        val body = moshi.adapter(TextBody::class.java).toJson(TextBody(text)).toRequestBody(jsonMedia)
+        val request = Request.Builder()
+            .url("${normalize(baseUrl)}/api/v1/einsatzapp/units/$unitId/alarms/$alarmId/bericht")
+            .header("Cookie", sessionCookie)
+            .header("Accept", "application/json")
+            .put(body)
+            .build()
+        http.newCall(request).execute().use { response ->
+            val parsed = parseJson(response, ApiMessageResponse::class.java)
+            if (!response.isSuccessful || !parsed.success) {
+                throw IllegalStateException(parsed.message ?: "Bericht konnte nicht gespeichert werden")
+            }
+        }
+    }
+
+    suspend fun uploadPhoto(
+        baseUrl: String,
+        sessionCookie: String,
+        unitId: Long,
+        alarmId: Long,
+        fileName: String,
+        mime: String,
+        bytes: ByteArray,
+    ): Result<Unit> = runCatching {
+        val fileBody = bytes.toRequestBody(mime.toMediaType())
+        val multipart = okhttp3.MultipartBody.Builder()
+            .setType(okhttp3.MultipartBody.FORM)
+            .addFormDataPart("file", fileName, fileBody)
+            .build()
+        val request = Request.Builder()
+            .url("${normalize(baseUrl)}/api/v1/einsatzapp/units/$unitId/alarms/$alarmId/photos")
+            .header("Cookie", sessionCookie)
+            .header("Accept", "application/json")
+            .post(multipart)
+            .build()
+        http.newCall(request).execute().use { response ->
+            val parsed = parseJson(response, ApiMessageResponse::class.java)
+            if (!response.isSuccessful || !parsed.success) {
+                throw IllegalStateException(parsed.message ?: "Bild konnte nicht hochgeladen werden")
+            }
+        }
+    }
+
+    suspend fun deletePhoto(
+        baseUrl: String,
+        sessionCookie: String,
+        unitId: Long,
+        alarmId: Long,
+        photoId: Long,
+    ): Result<Unit> = runCatching {
+        val request = Request.Builder()
+            .url("${normalize(baseUrl)}/api/v1/einsatzapp/units/$unitId/alarms/$alarmId/photos/$photoId")
+            .header("Cookie", sessionCookie)
+            .header("Accept", "application/json")
+            .delete()
+            .build()
+        http.newCall(request).execute().use { response ->
+            val parsed = parseJson(response, ApiMessageResponse::class.java)
+            if (!response.isSuccessful || !parsed.success) {
+                throw IllegalStateException(parsed.message ?: "Bild konnte nicht entfernt werden")
+            }
+        }
+    }
+
+    suspend fun sendPosition(
+        baseUrl: String,
+        sessionCookie: String,
+        unitId: Long,
+        lat: Double,
+        lng: Double,
+    ): Result<Unit> = postJson(
+        baseUrl,
+        sessionCookie,
+        "/api/v1/einsatzapp/units/$unitId/position",
+        """{"lat":$lat,"lng":$lng}""",
+    )
+
+    private suspend fun postJson(
+        baseUrl: String,
+        sessionCookie: String,
+        path: String,
+        json: String,
+    ): Result<Unit> = runCatching {
+        val request = Request.Builder()
+            .url("${normalize(baseUrl)}$path")
+            .header("Cookie", sessionCookie)
+            .header("Accept", "application/json")
+            .post(json.toRequestBody(jsonMedia))
+            .build()
+        http.newCall(request).execute().use { response ->
+            val parsed = parseJson(response, ApiMessageResponse::class.java)
+            if (!response.isSuccessful || !parsed.success) {
+                throw IllegalStateException(parsed.message ?: "Speichern fehlgeschlagen")
+            }
+        }
+    }
+
+    private data class TextBody(val text: String)
+
     suspend fun fetchAlarms(baseUrl: String, sessionCookie: String, unitId: Long): Result<DiveraAlarmsResponse> =
         runCatching {
             val request = authorizedGet("${normalize(baseUrl)}/api/v1/units/$unitId/divera/alarms", sessionCookie)

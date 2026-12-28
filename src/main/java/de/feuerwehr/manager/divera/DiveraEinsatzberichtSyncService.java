@@ -3,6 +3,7 @@ package de.feuerwehr.manager.divera;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import de.feuerwehr.manager.berichte.EinsatzberichtService;
+import de.feuerwehr.manager.einsatzapp.EinsatzAppIncidentService;
 import de.feuerwehr.manager.settings.AppModule;
 import de.feuerwehr.manager.settings.ModuleSettingsService;
 import java.util.Map;
@@ -18,6 +19,7 @@ public class DiveraEinsatzberichtSyncService {
 
     private final DiveraService diveraService;
     private final EinsatzberichtService einsatzberichtService;
+    private final EinsatzAppIncidentService einsatzAppIncidentService;
     private final ModuleSettingsService moduleSettingsService;
     private final ObjectMapper objectMapper;
 
@@ -65,6 +67,7 @@ public class DiveraEinsatzberichtSyncService {
                     .map(details -> {
                         boolean created = einsatzberichtService.createDraftFromDiveraIfMissing(unitId, details);
                         einsatzberichtService.refreshDiveraPersonnelFromDetails(unitId, details);
+                        einsatzAppIncidentService.applyStoredIncidentData(unitId, details.alarmId());
                         return created;
                     })
                     .orElse(false);
@@ -91,6 +94,7 @@ public class DiveraEinsatzberichtSyncService {
                     .map(details -> {
                         boolean created = einsatzberichtService.createDraftFromDiveraIfMissing(unitId, details);
                         einsatzberichtService.refreshDiveraPersonnelFromDetails(unitId, details);
+                        einsatzAppIncidentService.applyStoredIncidentData(unitId, details.alarmId());
                         return created;
                     })
                     .orElse(false);

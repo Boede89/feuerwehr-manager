@@ -48,9 +48,14 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.RequestPermission(),
     ) { }
 
+    private val locationPermission = registerForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         requestNotificationPermissionIfNeeded()
+        requestLocationPermissionIfNeeded()
 
         setContent {
             FeuerwehrTheme {
@@ -65,9 +70,10 @@ class MainActivity : ComponentActivity() {
                     val selectedTab = MainTab.entries[selectedTabIndex.coerceIn(MainTab.entries.indices)]
 
                     when {
-                        detailAlarmId > 0L -> {
+                        detailAlarmId > 0L && session != null -> {
                             AlarmDetailScreen(
-                                alarm = viewModel.alarmById(detailAlarmId),
+                                alarmId = detailAlarmId,
+                                session = session!!,
                                 onBack = { detailAlarmId = 0L },
                             )
                         }
@@ -148,6 +154,14 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
         if (!DeviceRegistrar.hasNotificationPermission(this)) {
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    private fun requestLocationPermissionIfNeeded() {
+        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            locationPermission.launch(Manifest.permission.ACCESS_FINE_LOCATION)
         }
     }
 }

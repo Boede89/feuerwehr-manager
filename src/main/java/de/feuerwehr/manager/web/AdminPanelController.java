@@ -20,6 +20,8 @@ import de.feuerwehr.manager.user.UserRegistrationService.RegistrationEdits;
 import de.feuerwehr.manager.user.UserRole;
 import de.feuerwehr.manager.user.UserRoleLabels;
 import de.feuerwehr.manager.user.UserService;
+import de.feuerwehr.manager.user.VehicleAccountService;
+import de.feuerwehr.manager.user.VehicleAccountService.CreatedVehicleAccount;
 import de.feuerwehr.manager.web.dto.UserDataExport;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletRequest;
@@ -67,6 +69,7 @@ public class AdminPanelController {
     private final UnitRoleService unitRoleService;
     private final AccessControlService accessControlService;
     private final UserRegistrationService userRegistrationService;
+    private final VehicleAccountService vehicleAccountService;
 
     @GetMapping
     public String index(
@@ -239,6 +242,29 @@ public class AdminPanelController {
         } catch (IllegalArgumentException e) {
             redirectAttributes.addFlashAttribute("error", e.getMessage());
             return redirectAfterUser(scope, unitId, actor);
+        }
+    }
+
+    @PostMapping("/users/vehicle")
+    public String createVehicleUser(
+            @AuthenticationPrincipal AppUserDetails actor,
+            @RequestParam(name = "unit") long unitId,
+            @RequestParam long vehicleId,
+            HttpServletRequest request,
+            RedirectAttributes redirectAttributes) {
+        try {
+            CreatedVehicleAccount created = vehicleAccountService.create(unitId, vehicleId, actor, request);
+            redirectAttributes.addFlashAttribute("saved", true);
+            redirectAttributes.addFlashAttribute(
+                    "message",
+                    "Fahrzeugbenutzer für „" + created.vehicleName() + "“ wurde angelegt. Zugangsdaten stehen oben.");
+            redirectAttributes.addFlashAttribute("vehicleAccountVehicleName", created.vehicleName());
+            redirectAttributes.addFlashAttribute("vehicleAccountUsername", created.username());
+            redirectAttributes.addFlashAttribute("vehicleAccountPassword", created.password());
+            return redirectAfterUser("einheit", unitId, actor);
+        } catch (IllegalArgumentException e) {
+            redirectAttributes.addFlashAttribute("error", e.getMessage());
+            return redirectAfterUser("einheit", unitId, actor);
         }
     }
 
@@ -586,6 +612,7 @@ public class AdminPanelController {
                 .map(Unit::isSelfRegistrationEnabled)
                 .orElse(false));
         model.addAttribute("pendingRegistrationCount", userRegistrationService.countPendingForUnit(unitId));
+        model.addAttribute("vehicleAccountVehicles", vehicleAccountService.listVehiclesWithoutAccount(unitId));
         Map<Long, List<de.feuerwehr.manager.unit.UnitRole>> functionsByUserId = new LinkedHashMap<>();
         for (User user : users) {
             if (user.getRole() == UserRole.USER) {

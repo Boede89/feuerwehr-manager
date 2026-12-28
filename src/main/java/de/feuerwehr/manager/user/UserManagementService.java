@@ -194,6 +194,9 @@ public class UserManagementService {
             throw new IllegalArgumentException("Konto wurde gelöscht");
         }
         accessControlService.requireCanManageUser(actor, user);
+        if (user.isVehicleAccount()) {
+            role = UserRole.USER;
+        }
         accessControlService.requireCanAssignRole(actor, role);
         UsernameHelper.validate(username);
         String trimmedUsername = username.trim();

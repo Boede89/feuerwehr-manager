@@ -1,40 +1,641 @@
 package de.feuerwehr.einsatzapp.ui
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.location.Location
+import android.location.LocationManager
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import de.feuerwehr.einsatzapp.data.DiveraAlarmSummary
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import de.feuerwehr.einsatzapp.data.FeuerwehrApiClient
+import de.feuerwehr.einsatzapp.data.IncidentDetailResponse
+import de.feuerwehr.einsatzapp.data.RosterPersonDto
+import de.feuerwehr.einsatzapp.data.ServerConfigStore
+import de.feuerwehr.einsatzapp.data.SessionStore
+import de.feuerwehr.einsatzapp.data.VehicleStatusDto
+import de.feuerwehr.einsatzapp.ui.theme.FeuerwehrBg
+import de.feuerwehr.einsatzapp.ui.theme.FeuerwehrBorder
+import de.feuerwehr.einsatzapp.ui.theme.FeuerwehrRot
+import de.feuerwehr.einsatzapp.ui.theme.FeuerwehrText
+import de.feuerwehr.einsatzapp.ui.theme.FeuerwehrTextMuted
+import java.io.ByteArrayOutputStream
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.osmdroid.config.Configuration
+import org.osmdroid.tileprovider.tilesource.TileSourceFactory
+import org.osmdroid.util.GeoPoint
+import org.osmdroid.views.MapView
+import org.osmdroid.views.overlay.Marker
+
+private enum class IncidentTab(val label: String) {
+    EINSATZ("Einsatz"),
+    PERSONAL("Personal"),
+    FAHRZEUGE("Fahrzeuge"),
+    RUECKMELDUNGEN("Rückmeldungen"),
+    BERICHT("Bericht"),
+}
 
 @Composable
 fun AlarmDetailScreen(
-    alarm: DiveraAlarmSummary?,
+    alarmId: Long,
+    session: SessionStore.UserSession,
     onBack: () -> Unit,
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        OutlinedButton(onClick = onBack) { Text("Zurück") }
-        if (alarm == null) {
-            Text("Einsatz nicht gefunden — bitte Liste aktualisieren.")
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var detail by remember { mutableStateOf<IncidentDetailResponse?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var tab by remember { mutableStateOf(IncidentTab.EINSATZ) }
+    var selectedVehicleId by remember { mutableLongStateOf(0L) }
+    var searchOpen by remember { mutableStateOf(false) }
+    var search by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf("") }
+    var bericht by remember { mutableStateOf("") }
+    var berichtDirty by remember { mutableStateOf(false) }
+    var photoMenu by remember { mutableStateOf(false) }
+
+    suspend fun reload() {
+        val base = ServerConfigStore(context).currentServerBaseUrl()
+        val result = withContext(Dispatchers.IO) {
+            FeuerwehrApiClient.instance.fetchIncident(base, session.sessionCookie, session.unitId, alarmId)
+        }
+        result.onSuccess {
+            detail = it
+            error = null
+            if (selectedVehicleId == 0L) {
+                selectedVehicleId = it.defaultVehicleId ?: it.vehicles.firstOrNull()?.vehicleId ?: 0L
+            }
+            if (!berichtDirty) {
+                bericht = it.kurzbericht.orEmpty()
+            }
+        }.onFailure {
+            error = it.message
+        }
+    }
+
+    fun runAction(block: suspend () -> Unit) {
+        scope.launch {
+            runCatching { block() }.onFailure { error = it.message }
+            reload()
+        }
+    }
+
+    LaunchedEffect(alarmId) {
+        while (true) {
+            reload()
+            sendLocationIfPossible(context, session)
+            delay(5000)
+        }
+    }
+
+    val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
+        if (bitmap != null) {
+            runAction {
+                val bytes = bitmap.toJpeg()
+                val base = ServerConfigStore(context).currentServerBaseUrl()
+                withContext(Dispatchers.IO) {
+                    FeuerwehrApiClient.instance.uploadPhoto(
+                        base, session.sessionCookie, session.unitId, alarmId, "kamera.jpg", "image/jpeg", bytes,
+                    ).getOrThrow()
+                }
+            }
+        }
+    }
+    val galleryLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            runAction {
+                val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                    ?: error("Bild konnte nicht gelesen werden")
+                val mime = context.contentResolver.getType(uri) ?: "image/jpeg"
+                val base = ServerConfigStore(context).currentServerBaseUrl()
+                withContext(Dispatchers.IO) {
+                    FeuerwehrApiClient.instance.uploadPhoto(
+                        base, session.sessionCookie, session.unitId, alarmId, "foto.jpg", mime, bytes,
+                    ).getOrThrow()
+                }
+            }
+        }
+    }
+
+    val current = detail
+    Column(Modifier.fillMaxSize().background(FeuerwehrBg)) {
+        Row(
+            Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IncidentTab.entries.forEach { item ->
+                Text(
+                    item.label,
+                    modifier = Modifier
+                        .clickable { tab = item; searchOpen = false }
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    color = if (tab == item) FeuerwehrRot else FeuerwehrTextMuted,
+                    fontWeight = if (tab == item) FontWeight.SemiBold else FontWeight.Normal,
+                )
+            }
+            Spacer(Modifier.weight(1f))
+            Text("Live", color = Color(0xFF16A34A), fontWeight = FontWeight.Medium)
+            Spacer(Modifier.width(12.dp))
+            OutlinedButton(onClick = onBack) { Text("Zurück") }
+        }
+        if (error != null) {
+            Text(error ?: "", color = FeuerwehrRot, modifier = Modifier.padding(12.dp))
+        }
+        if (current == null) {
+            Text("Einsatz wird geladen …", modifier = Modifier.padding(16.dp))
             return
         }
-        Text(alarm.title ?: "Einsatz", style = MaterialTheme.typography.headlineSmall)
-        if (!alarm.address.isNullOrBlank()) {
-            Text(alarm.address, style = MaterialTheme.typography.titleMedium)
+        when (tab) {
+            IncidentTab.EINSATZ -> EinsatzPane(current)
+            IncidentTab.PERSONAL -> PersonalPane(
+                detail = current,
+                selectedVehicleId = selectedVehicleId,
+                onSelectVehicle = { selectedVehicleId = it },
+                searchOpen = searchOpen,
+                search = search,
+                onSearchChange = { search = it },
+                onOpenSearch = { searchOpen = true },
+                onCloseSearch = { searchOpen = false; search = "" },
+                onAssign = { personId ->
+                    if (selectedVehicleId > 0) {
+                        runAction {
+                            val base = ServerConfigStore(context).currentServerBaseUrl()
+                            withContext(Dispatchers.IO) {
+                                FeuerwehrApiClient.instance.assignCrew(
+                                    base, session.sessionCookie, session.unitId, alarmId, personId, selectedVehicleId,
+                                ).getOrThrow()
+                            }
+                        }
+                    }
+                },
+            )
+            IncidentTab.FAHRZEUGE -> FahrzeugePane(current)
+            IncidentTab.RUECKMELDUNGEN -> RueckmeldungenPane(
+                detail = current,
+                note = note,
+                onNoteChange = { note = it },
+                onSend = {
+                    val text = note.trim()
+                    if (text.isNotEmpty()) {
+                        note = ""
+                        runAction {
+                            val base = ServerConfigStore(context).currentServerBaseUrl()
+                            withContext(Dispatchers.IO) {
+                                FeuerwehrApiClient.instance.sendRueckmeldung(
+                                    base, session.sessionCookie, session.unitId, alarmId, text,
+                                ).getOrThrow()
+                            }
+                        }
+                    }
+                },
+            )
+            IncidentTab.BERICHT -> BerichtPane(
+                detail = current,
+                text = bericht,
+                onTextChange = {
+                    bericht = it
+                    berichtDirty = true
+                },
+                photoMenu = photoMenu,
+                onTogglePhotoMenu = { photoMenu = !photoMenu },
+                onCamera = {
+                    photoMenu = false
+                    cameraLauncher.launch(null)
+                },
+                onGallery = {
+                    photoMenu = false
+                    galleryLauncher.launch("image/*")
+                },
+                onSave = {
+                    berichtDirty = false
+                    runAction {
+                        val base = ServerConfigStore(context).currentServerBaseUrl()
+                        withContext(Dispatchers.IO) {
+                            FeuerwehrApiClient.instance.saveBericht(
+                                base, session.sessionCookie, session.unitId, alarmId, bericht,
+                            ).getOrThrow()
+                        }
+                    }
+                },
+                onDeletePhoto = { photoId ->
+                    runAction {
+                        val base = ServerConfigStore(context).currentServerBaseUrl()
+                        withContext(Dispatchers.IO) {
+                            FeuerwehrApiClient.instance.deletePhoto(
+                                base, session.sessionCookie, session.unitId, alarmId, photoId,
+                            ).getOrThrow()
+                        }
+                    }
+                },
+            )
         }
-        if (!alarm.text.isNullOrBlank()) {
-            Text(alarm.text, style = MaterialTheme.typography.bodyLarge)
+    }
+}
+
+@Composable
+private fun EinsatzPane(detail: IncidentDetailResponse) {
+    val context = LocalContext.current
+    Row(Modifier.fillMaxSize().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.weight(1f).fillMaxHeight()) {
+            IncidentMap(detail, Modifier.weight(1f).fillMaxWidth())
+            Spacer(Modifier.height(8.dp))
+            Text(detail.address ?: "Keine Adresse", fontWeight = FontWeight.Medium)
+            Spacer(Modifier.height(8.dp))
+            Button(
+                onClick = { openNavigation(context, detail) },
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = FeuerwehrRot),
+            ) { Text("Navigation starten") }
         }
-        Text("Alarm-ID: ${alarm.id}", style = MaterialTheme.typography.bodySmall)
+        Column(
+            Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            RedBanner(detail)
+            InfoCard("Einsatz") {
+                InfoRow("Stichwort", detail.title ?: "—")
+                InfoRow("Ortsteil", detail.district?.ifBlank { null } ?: "—")
+            }
+            InfoCard("Meldung") {
+                Text(detail.text?.ifBlank { null } ?: "Keine Meldung")
+            }
+            InfoCard("Melder") {
+                Text(detail.reporterName?.ifBlank { null } ?: "Kein Name", fontWeight = FontWeight.Medium)
+                Text(detail.reporterPhone?.ifBlank { null } ?: "Keine Telefonnummer", color = FeuerwehrTextMuted)
+                val phone = detail.reporterPhone
+                if (!phone.isNullOrBlank()) {
+                    Spacer(Modifier.height(8.dp))
+                    Button(
+                        onClick = {
+                            context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone")))
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = FeuerwehrRot),
+                    ) { Text("Anrufen") }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PersonalPane(
+    detail: IncidentDetailResponse,
+    selectedVehicleId: Long,
+    onSelectVehicle: (Long) -> Unit,
+    searchOpen: Boolean,
+    search: String,
+    onSearchChange: (String) -> Unit,
+    onOpenSearch: () -> Unit,
+    onCloseSearch: () -> Unit,
+    onAssign: (Long) -> Unit,
+) {
+    val selectedName = detail.vehicles.firstOrNull { it.vehicleId == selectedVehicleId }?.name
+        ?: detail.defaultVehicleName
+        ?: "kein Fahrzeug"
+    Column(Modifier.fillMaxSize()) {
+        Text(
+            "Angemeldet als ${detail.defaultVehicleName ?: "kein Fahrzeugkonto"}",
+            modifier = Modifier.fillMaxWidth().background(FeuerwehrRot).padding(horizontal = 16.dp, vertical = 8.dp),
+            color = Color.White,
+        )
+        Row(Modifier.fillMaxSize().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(
+                Modifier.weight(1f).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                detail.vehicles.forEach { vehicle ->
+                    val selected = vehicle.vehicleId == selectedVehicleId
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .border(if (selected) 2.dp else 1.dp, if (selected) FeuerwehrRot else FeuerwehrBorder, RoundedCornerShape(12.dp))
+                            .background(Color.White, RoundedCornerShape(12.dp))
+                            .clickable { onSelectVehicle(vehicle.vehicleId) }
+                            .padding(14.dp),
+                    ) {
+                        Text(vehicle.name, fontWeight = FontWeight.SemiBold, fontSize = 20.sp)
+                        Text("Stärke ${vehicle.strength}", color = FeuerwehrTextMuted)
+                    }
+                }
+                Column(
+                    Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(12.dp)).padding(14.dp),
+                ) {
+                    Text("Gesamtstärke ${detail.totalStrength ?: "0/0/0/0"}", fontWeight = FontWeight.SemiBold)
+                    Text("ZF / GF / M / Gesamt · alle Fahrzeuge", color = FeuerwehrTextMuted, fontSize = 12.sp)
+                }
+            }
+            Column(
+                Modifier.weight(1f).fillMaxHeight().background(Color.White, RoundedCornerShape(12.dp)).padding(12.dp),
+            ) {
+                if (searchOpen) {
+                    Text("Person hinzufügen", fontWeight = FontWeight.SemiBold)
+                    OutlinedTextField(
+                        value = search,
+                        onValueChange = onSearchChange,
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Name suchen") },
+                        singleLine = true,
+                    )
+                    Text("Suche im gesamten Personal, auch nicht verfügbar", color = FeuerwehrTextMuted, fontSize = 12.sp)
+                    val hits = detail.roster.filter { it.name.contains(search, ignoreCase = true) }
+                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                        hits.forEach { person ->
+                            PersonSearchRow(person, selectedName) { onAssign(person.personId) }
+                        }
+                    }
+                    OutlinedButton(onClick = onCloseSearch, modifier = Modifier.fillMaxWidth()) { Text("Schließen") }
+                } else {
+                    Text("Rückmeldung", fontWeight = FontWeight.SemiBold)
+                    Text("Tippen weist $selectedName zu", color = FeuerwehrTextMuted, fontSize = 12.sp)
+                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                        detail.responses.forEach { person ->
+                            Row(
+                                Modifier.fillMaxWidth().clickable { onAssign(person.personId) }.padding(vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(person.name, modifier = Modifier.weight(1f), fontWeight = FontWeight.Medium)
+                                Text(person.statusLabel ?: "", color = FeuerwehrTextMuted)
+                                Spacer(Modifier.width(8.dp))
+                                Text(person.vehicleName ?: "", color = FeuerwehrRot)
+                            }
+                        }
+                    }
+                    OutlinedButton(onClick = onOpenSearch, modifier = Modifier.fillMaxWidth()) {
+                        Text("Person hinzufügen")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PersonSearchRow(person: RosterPersonDto, vehicleName: String, onAdd: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onAdd).padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(person.name, fontWeight = FontWeight.Medium)
+            Text(person.hint ?: "", color = FeuerwehrTextMuted, fontSize = 12.sp)
+        }
+        Text("+ $vehicleName", color = FeuerwehrRot)
+    }
+}
+
+@Composable
+private fun FahrzeugePane(detail: IncidentDetailResponse) {
+    Row(Modifier.fillMaxSize().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.weight(1f)) {
+            IncidentMap(detail, Modifier.weight(1f).fillMaxWidth())
+            Text("Karte zeigt die Einsatzstelle. Fahrzeuge erscheinen, sobald sie im Ausschnitt sind.", color = FeuerwehrTextMuted, fontSize = 12.sp)
+        }
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Fahrzeuge", fontWeight = FontWeight.SemiBold, fontSize = 22.sp)
+            detail.vehicleStatuses.forEach { vehicle ->
+                Column(Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(12.dp)).padding(14.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(vehicle.name, fontWeight = FontWeight.SemiBold)
+                        Text(vehicle.status ?: "", fontWeight = FontWeight.Medium)
+                    }
+                    Text(vehicle.detail ?: "", color = FeuerwehrTextMuted, fontSize = 12.sp)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RueckmeldungenPane(
+    detail: IncidentDetailResponse,
+    note: String,
+    onNoteChange: (String) -> Unit,
+    onSend: () -> Unit,
+) {
+    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                value = note,
+                onValueChange = onNoteChange,
+                modifier = Modifier.weight(1f),
+                label = { Text("Rückmeldung eintragen") },
+            )
+            Button(onClick = onSend, colors = ButtonDefaults.buttonColors(containerColor = FeuerwehrRot)) { Text("Senden") }
+        }
+        Text("Bisherige Rückmeldungen", fontWeight = FontWeight.SemiBold)
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            detail.rueckmeldungen.forEach { row ->
+                Row(Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(10.dp)).padding(12.dp)) {
+                    Text(formatTime(row.time), modifier = Modifier.width(72.dp), fontWeight = FontWeight.SemiBold)
+                    Text(row.text ?: "", modifier = Modifier.weight(1f))
+                    Text(row.vehicleLabel ?: "", color = FeuerwehrTextMuted)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BerichtPane(
+    detail: IncidentDetailResponse,
+    text: String,
+    onTextChange: (String) -> Unit,
+    photoMenu: Boolean,
+    onTogglePhotoMenu: () -> Unit,
+    onCamera: () -> Unit,
+    onGallery: () -> Unit,
+    onSave: () -> Unit,
+    onDeletePhoto: (Long) -> Unit,
+) {
+    Column(
+        Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text("Einsatzkurzbericht", fontWeight = FontWeight.SemiBold, fontSize = 20.sp)
+        OutlinedTextField(
+            value = text,
+            onValueChange = onTextChange,
+            modifier = Modifier.fillMaxWidth().height(180.dp),
+        )
+        Button(onClick = onSave, colors = ButtonDefaults.buttonColors(containerColor = FeuerwehrRot)) {
+            Text("Kurzbericht speichern")
+        }
+        OutlinedButton(onClick = onTogglePhotoMenu) { Text("Bild anhängen") }
+        if (photoMenu) {
+            OutlinedButton(onClick = onCamera, modifier = Modifier.fillMaxWidth()) { Text("Mit Kamera aufnehmen") }
+            OutlinedButton(onClick = onGallery, modifier = Modifier.fillMaxWidth()) { Text("Vorhandenes Bild wählen") }
+        }
+        detail.photos.forEach { photo ->
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(photo.name ?: "Bild", modifier = Modifier.weight(1f))
+                Text("Entfernen", color = FeuerwehrRot, modifier = Modifier.clickable { onDeletePhoto(photo.id) })
+            }
+        }
+    }
+}
+
+@Composable
+private fun IncidentMap(detail: IncidentDetailResponse, modifier: Modifier) {
+    val context = LocalContext.current
+    val lat = detail.lat
+    val lng = detail.lng
+    if (lat == null || lng == null) {
+        Box(modifier.background(Color.White), contentAlignment = Alignment.Center) {
+            Text("Karte: Adresse konnte nicht gefunden werden", color = FeuerwehrTextMuted)
+        }
+        return
+    }
+    DisposableEffect(Unit) {
+        Configuration.getInstance().userAgentValue = context.packageName
+        onDispose { }
+    }
+    AndroidView(
+        modifier = modifier,
+        factory = { ctx ->
+            MapView(ctx).apply {
+                setTileSource(TileSourceFactory.MAPNIK)
+                setMultiTouchControls(true)
+                controller.setZoom(16.5)
+                controller.setCenter(GeoPoint(lat, lng))
+            }
+        },
+        update = { map ->
+            map.overlays.removeAll { it is Marker }
+            val scene = Marker(map)
+            scene.position = GeoPoint(lat, lng)
+            scene.title = detail.address ?: "Einsatzstelle"
+            map.overlays.add(scene)
+            val bounds = map.boundingBox
+            detail.vehicleStatuses.forEach { vehicle ->
+                val vLat = vehicle.lat ?: return@forEach
+                val vLng = vehicle.lng ?: return@forEach
+                if (bounds != null && !bounds.contains(vLat, vLng)) {
+                    return@forEach
+                }
+                val marker = Marker(map)
+                marker.position = GeoPoint(vLat, vLng)
+                marker.title = vehicle.name
+                marker.setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
+                map.overlays.add(marker)
+            }
+            map.invalidate()
+        },
+    )
+}
+
+@Composable
+private fun RedBanner(detail: IncidentDetailResponse) {
+    Column(Modifier.fillMaxWidth().background(FeuerwehrRot, RoundedCornerShape(10.dp)).padding(14.dp)) {
+        Text(detail.title ?: "Einsatz", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 22.sp)
+        val state = if (detail.closed) "geschlossen" else "offen"
+        Text("Alarm ${formatAlarmTime(detail.dateEpochSeconds)} · $state", color = Color.White)
+    }
+}
+
+@Composable
+private fun InfoCard(title: String, content: @Composable () -> Unit) {
+    Column(Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(12.dp)).padding(14.dp)) {
+        Text(title, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(6.dp))
+        content()
+    }
+}
+
+@Composable
+private fun InfoRow(label: String, value: String) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(label, color = FeuerwehrTextMuted)
+        Text(value, color = FeuerwehrText, fontWeight = FontWeight.Medium)
+    }
+}
+
+private fun openNavigation(context: android.content.Context, detail: IncidentDetailResponse) {
+    val uri = if (detail.lat != null && detail.lng != null) {
+        Uri.parse("google.navigation:q=${detail.lat},${detail.lng}")
+    } else {
+        Uri.parse("geo:0,0?q=${Uri.encode(detail.address ?: "")}")
+    }
+    context.startActivity(Intent(Intent.ACTION_VIEW, uri))
+}
+
+private fun formatAlarmTime(epochSeconds: Long): String {
+    if (epochSeconds <= 0) return "—"
+    return DateTimeFormatter.ofPattern("HH:mm").format(
+        Instant.ofEpochSecond(epochSeconds).atZone(ZoneId.of("Europe/Berlin")),
+    )
+}
+
+private fun formatTime(raw: String?): String {
+    if (raw.isNullOrBlank()) return ""
+    return runCatching {
+        DateTimeFormatter.ofPattern("HH:mm").format(Instant.parse(raw).atZone(ZoneId.of("Europe/Berlin")))
+    }.getOrDefault(raw.take(16))
+}
+
+private fun Bitmap.toJpeg(): ByteArray {
+    val out = ByteArrayOutputStream()
+    compress(Bitmap.CompressFormat.JPEG, 85, out)
+    return out.toByteArray()
+}
+
+private suspend fun sendLocationIfPossible(context: android.content.Context, session: SessionStore.UserSession) {
+    val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION)
+    if (fine != PackageManager.PERMISSION_GRANTED) return
+    val manager = context.getSystemService(LocationManager::class.java) ?: return
+    val location: Location = manager.getLastKnownLocation(LocationManager.GPS_PROVIDER)
+        ?: manager.getLastKnownLocation(LocationManager.NETWORK_PROVIDER)
+        ?: return
+    val base = ServerConfigStore(context).currentServerBaseUrl()
+    withContext(Dispatchers.IO) {
+        FeuerwehrApiClient.instance.sendPosition(
+            base, session.sessionCookie, session.unitId, location.latitude, location.longitude,
+        )
     }
 }

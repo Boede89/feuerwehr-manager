@@ -19,7 +19,7 @@ public class PersonUserLinkService {
 
     @Transactional
     public void ensurePersonForUser(User user) {
-        if (user == null || user.getUnit() == null || user.getAnonymizedAt() != null) {
+        if (user == null || user.getUnit() == null || user.getAnonymizedAt() != null || user.isVehicleAccount()) {
             return;
         }
         Unit unit = user.getUnit();

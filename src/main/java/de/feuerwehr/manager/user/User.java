@@ -1,5 +1,6 @@
 package de.feuerwehr.manager.user;
 
+import de.feuerwehr.manager.technik.Vehicle;
 import de.feuerwehr.manager.unit.Unit;
 import de.feuerwehr.manager.unit.UnitRole;
 import jakarta.persistence.Column;
@@ -89,6 +90,15 @@ public class User {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "organizational_role_id")
     private UnitRole organizationalRole;
+
+    /** true = Tablet-/Fahrzeugkonto, kein Personenkonto. */
+    @Column(name = "vehicle_account", nullable = false)
+    private boolean vehicleAccount;
+
+    /** Zugeordnetes Fahrzeug; nur bei Fahrzeugkonten gesetzt. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "vehicle_id")
+    private Vehicle vehicle;
 
     @Column(nullable = false)
     private boolean active = true;
