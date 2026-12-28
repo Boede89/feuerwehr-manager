@@ -14,6 +14,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -31,6 +32,9 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -57,7 +61,9 @@ import de.feuerwehr.einsatzapp.data.SessionStore
 import de.feuerwehr.einsatzapp.data.VehicleStatusDto
 import de.feuerwehr.einsatzapp.ui.theme.FeuerwehrBg
 import de.feuerwehr.einsatzapp.ui.theme.FeuerwehrBorder
+import de.feuerwehr.einsatzapp.ui.theme.FeuerwehrGruen
 import de.feuerwehr.einsatzapp.ui.theme.FeuerwehrRot
+import de.feuerwehr.einsatzapp.ui.theme.FeuerwehrRotDunkel
 import de.feuerwehr.einsatzapp.ui.theme.FeuerwehrText
 import de.feuerwehr.einsatzapp.ui.theme.FeuerwehrTextMuted
 import java.io.ByteArrayOutputStream
@@ -99,6 +105,7 @@ fun AlarmDetailScreen(
     var note by remember { mutableStateOf("") }
     var bericht by remember { mutableStateOf("") }
     var berichtDirty by remember { mutableStateOf(false) }
+    var berichtMessage by remember { mutableStateOf<String?>(null) }
     var photoMenu by remember { mutableStateOf(false) }
 
     suspend fun reload() {
@@ -120,9 +127,14 @@ fun AlarmDetailScreen(
         }
     }
 
-    fun runAction(block: suspend () -> Unit) {
+    fun runAction(onSuccess: (() -> Unit)? = null, block: suspend () -> Unit) {
         scope.launch {
-            runCatching { block() }.onFailure { error = it.message }
+            val result = runCatching { block() }
+            result.onFailure { error = it.message }
+            if (result.isSuccess) {
+                error = null
+                onSuccess?.invoke()
+            }
             reload()
         }
     }
@@ -166,24 +178,37 @@ fun AlarmDetailScreen(
 
     val current = detail
     Column(Modifier.fillMaxSize().background(FeuerwehrBg)) {
-        Row(
-            Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IncidentTab.entries.forEach { item ->
-                Text(
-                    item.label,
-                    modifier = Modifier
-                        .clickable { tab = item; searchOpen = false }
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                    color = if (tab == item) FeuerwehrRot else FeuerwehrTextMuted,
-                    fontWeight = if (tab == item) FontWeight.SemiBold else FontWeight.Normal,
-                )
+        Column(Modifier.fillMaxWidth().background(Color(0xFF1E293B))) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Live", color = FeuerwehrGruen, fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = onBack) {
+                    Text("Zurück", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                }
             }
-            Spacer(Modifier.weight(1f))
-            Text("Live", color = Color(0xFF16A34A), fontWeight = FontWeight.Medium)
-            Spacer(Modifier.width(12.dp))
-            OutlinedButton(onClick = onBack) { Text("Zurück") }
+            Row(Modifier.fillMaxWidth().height(72.dp)) {
+                IncidentTab.entries.forEach { item ->
+                    val selected = tab == item
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .background(if (selected) FeuerwehrRot else FeuerwehrRotDunkel)
+                            .clickable { tab = item; searchOpen = false },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            item.label,
+                            color = Color.White,
+                            fontSize = 20.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                        )
+                    }
+                }
+            }
         }
         if (error != null) {
             Text(error ?: "", color = FeuerwehrRot, modifier = Modifier.padding(12.dp))
@@ -242,7 +267,9 @@ fun AlarmDetailScreen(
                 onTextChange = {
                     bericht = it
                     berichtDirty = true
+                    berichtMessage = null
                 },
+                saveMessage = berichtMessage,
                 photoMenu = photoMenu,
                 onTogglePhotoMenu = { photoMenu = !photoMenu },
                 onCamera = {
@@ -254,8 +281,12 @@ fun AlarmDetailScreen(
                     galleryLauncher.launch("image/*")
                 },
                 onSave = {
-                    berichtDirty = false
-                    runAction {
+                    runAction(
+                        onSuccess = {
+                            berichtDirty = false
+                            berichtMessage = "Kurzbericht wurde gespeichert."
+                        },
+                    ) {
                         val base = ServerConfigStore(context).currentServerBaseUrl()
                         withContext(Dispatchers.IO) {
                             FeuerwehrApiClient.instance.saveBericht(
@@ -282,42 +313,70 @@ fun AlarmDetailScreen(
 @Composable
 private fun EinsatzPane(detail: IncidentDetailResponse) {
     val context = LocalContext.current
-    Row(Modifier.fillMaxSize().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Column(Modifier.weight(1f).fillMaxHeight()) {
-            IncidentMap(detail, Modifier.weight(1f).fillMaxWidth())
-            Spacer(Modifier.height(8.dp))
-            Text(detail.address ?: "Keine Adresse", fontWeight = FontWeight.Medium)
-            Spacer(Modifier.height(8.dp))
-            Button(
-                onClick = { openNavigation(context, detail) },
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(containerColor = FeuerwehrRot),
-            ) { Text("Navigation starten") }
+    val address = detail.address?.ifBlank { null } ?: "Keine Adresse"
+    BoxWithConstraints(Modifier.fillMaxSize().padding(12.dp)) {
+        val dataWidth = when {
+            maxWidth >= 1100.dp -> 400.dp
+            maxWidth >= 800.dp -> 340.dp
+            else -> maxWidth * 0.42f
         }
-        Column(
-            Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            RedBanner(detail)
-            InfoCard("Einsatz") {
-                InfoRow("Stichwort", detail.title ?: "—")
-                InfoRow("Ortsteil", detail.district?.ifBlank { null } ?: "—")
+        Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f).fillMaxHeight()) {
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clipToBounds(),
+                ) {
+                    IncidentMap(detail, Modifier.fillMaxSize())
+                }
+                Spacer(Modifier.height(8.dp))
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .background(Color.White, RoundedCornerShape(12.dp))
+                        .border(1.dp, FeuerwehrBorder, RoundedCornerShape(12.dp))
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                ) {
+                    Text("Einsatzort", color = FeuerwehrTextMuted, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                    Text(address, color = FeuerwehrText, fontWeight = FontWeight.Bold, fontSize = 22.sp)
+                }
+                Spacer(Modifier.height(8.dp))
+                Button(
+                    onClick = { openNavigation(context, detail) },
+                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = FeuerwehrRot),
+                ) { Text("Navigation starten", fontSize = 18.sp) }
             }
-            InfoCard("Meldung") {
-                Text(detail.text?.ifBlank { null } ?: "Keine Meldung")
-            }
-            InfoCard("Melder") {
-                Text(detail.reporterName?.ifBlank { null } ?: "Kein Name", fontWeight = FontWeight.Medium)
-                Text(detail.reporterPhone?.ifBlank { null } ?: "Keine Telefonnummer", color = FeuerwehrTextMuted)
-                val phone = detail.reporterPhone
-                if (!phone.isNullOrBlank()) {
+            Column(
+                Modifier.width(dataWidth).fillMaxHeight().verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                RedBanner(detail)
+                InfoCard("Einsatz") {
+                    InfoRow("Stichwort", detail.title ?: "—")
+                    InfoRow("Ortsteil", detail.district?.ifBlank { null } ?: "—")
                     Spacer(Modifier.height(8.dp))
-                    Button(
-                        onClick = {
-                            context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone")))
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = FeuerwehrRot),
-                    ) { Text("Anrufen") }
+                    Text("Adresse", color = FeuerwehrTextMuted, fontSize = 14.sp)
+                    Text(address, color = FeuerwehrText, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                }
+                InfoCard("Meldung") {
+                    Text(detail.text?.ifBlank { null } ?: "Keine Meldung")
+                }
+                InfoCard("Melder") {
+                    Text(detail.reporterName?.ifBlank { null } ?: "Kein Name", fontWeight = FontWeight.Medium)
+                    Text(detail.reporterPhone?.ifBlank { null } ?: "Keine Telefonnummer", color = FeuerwehrTextMuted)
+                    val phone = detail.reporterPhone
+                    if (!phone.isNullOrBlank()) {
+                        Spacer(Modifier.height(8.dp))
+                        Button(
+                            onClick = {
+                                context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone")))
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = FeuerwehrRot),
+                        ) { Text("Anrufen") }
+                    }
                 }
             }
         }
@@ -385,9 +444,16 @@ private fun PersonalPane(
                     )
                     Text("Suche im gesamten Personal, auch nicht verfügbar", color = FeuerwehrTextMuted, fontSize = 12.sp)
                     val hits = detail.roster.filter { it.name.contains(search, ignoreCase = true) }
+                    val assignedById = detail.responses.associateBy { it.personId }
                     Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                         hits.forEach { person ->
-                            PersonSearchRow(person, selectedName) { onAssign(person.personId) }
+                            val assigned = assignedById[person.personId]
+                            PersonSearchRow(
+                                person = person,
+                                vehicleName = selectedName,
+                                assignedVehicleId = assigned?.vehicleId,
+                                assignedVehicleName = assigned?.vehicleName,
+                            ) { onAssign(person.personId) }
                         }
                     }
                     OutlinedButton(onClick = onCloseSearch, modifier = Modifier.fillMaxWidth()) { Text("Schließen") }
@@ -396,14 +462,20 @@ private fun PersonalPane(
                     Text("Tippen weist $selectedName zu", color = FeuerwehrTextMuted, fontSize = 12.sp)
                     Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                         detail.responses.forEach { person ->
+                            val assignedColor = assignedPersonColor(person.vehicleId)
                             Row(
-                                Modifier.fillMaxWidth().clickable { onAssign(person.personId) }.padding(vertical = 10.dp),
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 4.dp)
+                                    .background(assignedColor ?: Color.Transparent, RoundedCornerShape(10.dp))
+                                    .clickable { onAssign(person.personId) }
+                                    .padding(horizontal = 10.dp, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(person.name, modifier = Modifier.weight(1f), fontWeight = FontWeight.Medium)
                                 Text(person.statusLabel ?: "", color = FeuerwehrTextMuted)
                                 Spacer(Modifier.width(8.dp))
-                                Text(person.vehicleName ?: "", color = FeuerwehrRot)
+                                Text(person.vehicleName ?: "", color = FeuerwehrRot, fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
@@ -417,14 +489,30 @@ private fun PersonalPane(
 }
 
 @Composable
-private fun PersonSearchRow(person: RosterPersonDto, vehicleName: String, onAdd: () -> Unit) {
+private fun PersonSearchRow(
+    person: RosterPersonDto,
+    vehicleName: String,
+    assignedVehicleId: Long?,
+    assignedVehicleName: String?,
+    onAdd: () -> Unit,
+) {
+    val assignedColor = assignedPersonColor(assignedVehicleId)
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onAdd).padding(vertical = 10.dp),
+        Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp)
+            .background(assignedColor ?: Color.Transparent, RoundedCornerShape(10.dp))
+            .clickable(onClick = onAdd)
+            .padding(horizontal = 10.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
             Text(person.name, fontWeight = FontWeight.Medium)
-            Text(person.hint ?: "", color = FeuerwehrTextMuted, fontSize = 12.sp)
+            Text(
+                assignedVehicleName?.let { "Bereits auf $it" } ?: (person.hint ?: ""),
+                color = FeuerwehrTextMuted,
+                fontSize = 12.sp,
+            )
         }
         Text("+ $vehicleName", color = FeuerwehrRot)
     }
@@ -433,8 +521,16 @@ private fun PersonSearchRow(person: RosterPersonDto, vehicleName: String, onAdd:
 @Composable
 private fun FahrzeugePane(detail: IncidentDetailResponse) {
     Row(Modifier.fillMaxSize().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Column(Modifier.weight(1f)) {
-            IncidentMap(detail, Modifier.weight(1f).fillMaxWidth())
+        Column(Modifier.weight(1f).fillMaxHeight()) {
+            Box(
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .clipToBounds(),
+            ) {
+                IncidentMap(detail, Modifier.fillMaxSize())
+            }
             Text("Karte zeigt die Einsatzstelle. Fahrzeuge erscheinen, sobald sie im Ausschnitt sind.", color = FeuerwehrTextMuted, fontSize = 12.sp)
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -487,6 +583,7 @@ private fun BerichtPane(
     detail: IncidentDetailResponse,
     text: String,
     onTextChange: (String) -> Unit,
+    saveMessage: String?,
     photoMenu: Boolean,
     onTogglePhotoMenu: () -> Unit,
     onCamera: () -> Unit,
@@ -506,6 +603,9 @@ private fun BerichtPane(
         )
         Button(onClick = onSave, colors = ButtonDefaults.buttonColors(containerColor = FeuerwehrRot)) {
             Text("Kurzbericht speichern")
+        }
+        if (!saveMessage.isNullOrBlank()) {
+            Text(saveMessage, color = FeuerwehrGruen, fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
         }
         OutlinedButton(onClick = onTogglePhotoMenu) { Text("Bild anhängen") }
         if (photoMenu) {
@@ -537,20 +637,28 @@ private fun IncidentMap(detail: IncidentDetailResponse, modifier: Modifier) {
         onDispose { }
     }
     AndroidView(
-        modifier = modifier,
+        modifier = modifier.clipToBounds(),
         factory = { ctx ->
             MapView(ctx).apply {
                 setTileSource(TileSourceFactory.MAPNIK)
                 setMultiTouchControls(true)
+                clipToOutline = true
+                clipChildren = true
+                clipToPadding = true
+                outlineProvider = android.view.ViewOutlineProvider.BOUNDS
                 controller.setZoom(16.5)
                 controller.setCenter(GeoPoint(lat, lng))
             }
         },
         update = { map ->
+            map.clipToOutline = true
+            map.clipChildren = true
             map.overlays.removeAll { it is Marker }
             val scene = Marker(map)
             scene.position = GeoPoint(lat, lng)
             scene.title = detail.address ?: "Einsatzstelle"
+            scene.icon = flameMarkerIcon(map.context)
+            scene.setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
             map.overlays.add(scene)
             val bounds = map.boundingBox
             detail.vehicleStatuses.forEach { vehicle ->
@@ -562,12 +670,28 @@ private fun IncidentMap(detail: IncidentDetailResponse, modifier: Modifier) {
                 val marker = Marker(map)
                 marker.position = GeoPoint(vLat, vLng)
                 marker.title = vehicle.name
+                marker.icon = vehicleNameMarkerIcon(map.context, vehicle.name)
                 marker.setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
                 map.overlays.add(marker)
             }
             map.invalidate()
         },
     )
+}
+
+private val assignedPersonPalette = listOf(
+    Color(0xFFDBEAFE),
+    Color(0xFFDCFCE7),
+    Color(0xFFFEF3C7),
+    Color(0xFFFCE7F3),
+    Color(0xFFE0E7FF),
+    Color(0xFFFFEDD5),
+)
+
+private fun assignedPersonColor(vehicleId: Long?): Color? {
+    if (vehicleId == null || vehicleId <= 0L) return null
+    val index = ((vehicleId - 1) % assignedPersonPalette.size).toInt()
+    return assignedPersonPalette[index]
 }
 
 @Composable

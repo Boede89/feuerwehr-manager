@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -20,9 +21,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.lifecycleScope
+import de.feuerwehr.einsatzapp.data.AlarmOpenBus
 import de.feuerwehr.einsatzapp.data.CredentialStore
 import de.feuerwehr.einsatzapp.data.ServerConfigStore
 import de.feuerwehr.einsatzapp.data.SessionStore
+import kotlinx.coroutines.flow.MutableStateFlow
 import de.feuerwehr.einsatzapp.fcm.DeviceRegistrar
 import de.feuerwehr.einsatzapp.fcm.AlarmNotificationHelper
 import de.feuerwehr.einsatzapp.fcm.PushMessagingService
@@ -47,6 +50,7 @@ class MainActivity : ComponentActivity() {
     private val viewModel: MainViewModel by viewModels {
         MainViewModel.Factory(applicationContext, serverConfigStore, sessionStore, credentialStore)
     }
+    private val pendingOpenAlarmId = MutableStateFlow(0L)
 
     private val notificationPermission = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -83,6 +87,17 @@ class MainActivity : ComponentActivity() {
                     var detailAlarmId by rememberSaveable { mutableLongStateOf(0L) }
                     var selectedTabIndex by rememberSaveable { mutableIntStateOf(0) }
                     val selectedTab = MainTab.entries[selectedTabIndex.coerceIn(MainTab.entries.indices)]
+                    val pendingOpen by pendingOpenAlarmId.collectAsState()
+                    val busOpen by AlarmOpenBus.alarmId.collectAsState()
+                    LaunchedEffect(pendingOpen, busOpen, session) {
+                        val alarmId = listOf(pendingOpen, busOpen).firstOrNull { it > 0L && it != 999_001L }
+                            ?: return@LaunchedEffect
+                        if (session != null) {
+                            detailAlarmId = alarmId
+                            pendingOpenAlarmId.value = 0L
+                            AlarmOpenBus.consume()
+                        }
+                    }
 
                     when {
                         detailAlarmId > 0L && session != null -> {
@@ -159,7 +174,8 @@ class MainActivity : ComponentActivity() {
 
     private fun handleAlarmIntent(intent: android.content.Intent?) {
         val alarmId = intent?.getLongExtra(PushMessagingService.EXTRA_ALARM_ID, 0L) ?: 0L
-        if (alarmId > 0L) {
+        if (alarmId > 0L && alarmId != 999_001L) {
+            pendingOpenAlarmId.value = alarmId
             lifecycleScope.launch {
                 viewModel.refreshAlarms()
             }

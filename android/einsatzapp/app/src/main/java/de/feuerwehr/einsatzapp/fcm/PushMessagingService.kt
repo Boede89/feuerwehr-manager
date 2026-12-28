@@ -1,5 +1,6 @@
 package de.feuerwehr.einsatzapp.fcm
 
+import android.content.Intent
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import de.feuerwehr.einsatzapp.data.ServerConfigStore
@@ -39,6 +40,17 @@ class PushMessagingService : FirebaseMessagingService() {
             title = title,
             body = body,
         )
+        if (alarmId != 999_001L) {
+            de.feuerwehr.einsatzapp.data.AlarmOpenBus.publish(alarmId)
+            val open = Intent(this, de.feuerwehr.einsatzapp.MainActivity::class.java).apply {
+                action = "de.feuerwehr.einsatzapp.OPEN_ALARM"
+                putExtra(EXTRA_ALARM_ID, alarmId)
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
+            runCatching { startActivity(open) }
+        }
         serviceScope.launch {
             refreshAlarmsIfLoggedIn()
         }

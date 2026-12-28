@@ -13,3 +13,19 @@ object AlarmRefreshBus {
         _alarms.value = alarms
     }
 }
+
+/** Neuer Einsatz soll die Einsatzansicht sofort öffnen. */
+object AlarmOpenBus {
+    private val _alarmId = MutableStateFlow(0L)
+    val alarmId: StateFlow<Long> = _alarmId.asStateFlow()
+
+    fun publish(alarmId: Long) {
+        if (alarmId > 0L) {
+            _alarmId.value = alarmId
+        }
+    }
+
+    fun consume() {
+        _alarmId.value = 0L
+    }
+}

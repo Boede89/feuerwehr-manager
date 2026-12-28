@@ -55,7 +55,9 @@ object AlarmNotificationHelper {
       val intent = Intent(context, MainActivity::class.java).apply {
           action = "de.feuerwehr.einsatzapp.OPEN_ALARM"
           putExtra(PushMessagingService.EXTRA_ALARM_ID, alarmId)
-          flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+          flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+              Intent.FLAG_ACTIVITY_SINGLE_TOP or
+              Intent.FLAG_ACTIVITY_CLEAR_TOP
       }
       val pending = PendingIntent.getActivity(
           context,
@@ -78,6 +80,9 @@ object AlarmNotificationHelper {
           .setShowWhen(true)
           .setOnlyAlertOnce(false)
           .setDefaults(NotificationCompat.DEFAULT_VIBRATE or NotificationCompat.DEFAULT_LIGHTS)
+      if (!isTest) {
+          builder.setFullScreenIntent(pending, true)
+      }
 
       val notificationId = notificationIdFor(alarmId)
       activeNotificationId = notificationId
