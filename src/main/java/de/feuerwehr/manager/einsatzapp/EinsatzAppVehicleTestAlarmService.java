@@ -77,6 +77,7 @@ public class EinsatzAppVehicleTestAlarmService {
     private final EinsatzberichtService einsatzberichtService;
     private final EinsatzAppPushService einsatzAppPushService;
     private final EinsatzAppIncidentService einsatzAppIncidentService;
+    private final EinsatzAppSettingsService einsatzAppSettingsService;
     private final ObjectMapper objectMapper;
 
     public record VehicleOption(long vehicleId, String vehicleName, String username) {}
@@ -147,7 +148,15 @@ public class EinsatzAppVehicleTestAlarmService {
                 ? String.valueOf(ThreadLocalRandom.current().nextInt(1, 80))
                 : blankToNull(request.houseNumber());
         String reporterName = random ? pick(RANDOM_REPORTERS) : blankToNull(request.reporterName());
-        String reporterPhone = random ? randomPhone() : blankToNull(request.reporterPhone());
+        String reporterPhone = blankToNull(request.reporterPhone());
+        if (reporterPhone != null) {
+            einsatzAppSettingsService.saveTestAlarmPhone(unitId, reporterPhone);
+        } else {
+            reporterPhone = blankToNull(einsatzAppSettingsService.testAlarmPhone(unitId));
+        }
+        if (reporterPhone == null) {
+            reporterPhone = random ? randomPhone() : null;
+        }
         String city = unitAddress.location().trim();
         String postalCode = blankToNull(unitAddress.postalCode());
         String district = blankToNull(unitAddress.district());

@@ -7,6 +7,9 @@
     <string name="location_background_message">Damit der Fahrzeugstandort auch bei geschlossener App sichtbar bleibt, bitte Standort auf „Immer zulassen“ stellen.</string>
     <string name="location_background_continue">Weiter</string>
     <string name="location_background_later">Später</string>
+    <string name="alarm_launch_title">Einsatz automatisch öffnen</string>
+    <string name="alarm_launch_message">Damit sich die Einsatz-App bei einem Alarm auch aus dem geschlossenen Zustand öffnet, bitte Vollbild-Alarme und „Über anderen Apps anzeigen“ erlauben.</string>
+    <string name="alarm_launch_continue">Weiter</string>
     <string name="alarm_tones_bundled_header">App-Töne (Feuerwehr-Manager)</string>
     <string name="alarm_tones_system_header">System-Töne</string>
     <string name="alarm_tone_quattrolang">Quattro lang</string>

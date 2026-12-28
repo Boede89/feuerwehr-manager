@@ -9,13 +9,15 @@ import de.feuerwehr.einsatzapp.data.PushPreferencesStore
 
 object NotificationChannelHelper {
 
-    const val CHANNEL_ALARMS = "divera_alarms_v3"
+    const val CHANNEL_ALARMS = "divera_alarms_v4"
     const val CHANNEL_LOCATION = "vehicle_location"
-    private const val CHANNEL_ALARMS_APP_TONE_PREFIX = "divera_alarms_app_v3_"
+    private const val CHANNEL_ALARMS_APP_TONE_PREFIX = "divera_alarms_app_v4_"
     private const val LEGACY_CHANNEL_ALARMS = "divera_alarms"
     private const val LEGACY_CHANNEL_ALARMS_OREO = "divera_alarms_oreo"
     private const val LEGACY_CHANNEL_ALARMS_V2 = "divera_alarms_v2"
+    private const val LEGACY_CHANNEL_ALARMS_V3 = "divera_alarms_v3"
     private const val LEGACY_CHANNEL_ALARMS_APP_V2_PREFIX = "divera_alarms_app_v2_"
+    private const val LEGACY_CHANNEL_ALARMS_APP_V3_PREFIX = "divera_alarms_app_v3_"
 
     fun appToneChannelId(alarmToneUri: String): String =
         CHANNEL_ALARMS_APP_TONE_PREFIX + alarmToneUri.hashCode()
@@ -39,7 +41,7 @@ object NotificationChannelHelper {
         val channel = NotificationChannel(
             channelId,
             "Einsatz-Alarm (App-Ton)",
-            NotificationManager.IMPORTANCE_HIGH,
+            NotificationManager.IMPORTANCE_MAX,
         )
         configureAlarmChannel(channel, prefs)
         manager.createNotificationChannel(channel)
@@ -64,7 +66,7 @@ object NotificationChannelHelper {
         val channel = NotificationChannel(
             CHANNEL_ALARMS,
             "Einsätze",
-            NotificationManager.IMPORTANCE_HIGH,
+            NotificationManager.IMPORTANCE_MAX,
         )
         configureAlarmChannel(channel)
         manager.createNotificationChannel(channel)
@@ -94,5 +96,10 @@ object NotificationChannelHelper {
         manager.deleteNotificationChannel(LEGACY_CHANNEL_ALARMS)
         manager.deleteNotificationChannel(LEGACY_CHANNEL_ALARMS_OREO)
         manager.deleteNotificationChannel(LEGACY_CHANNEL_ALARMS_V2)
+        manager.deleteNotificationChannel(LEGACY_CHANNEL_ALARMS_V3)
+        manager.notificationChannels
+            .map { it.id }
+            .filter { it.startsWith(LEGACY_CHANNEL_ALARMS_APP_V2_PREFIX) || it.startsWith(LEGACY_CHANNEL_ALARMS_APP_V3_PREFIX) }
+            .forEach { manager.deleteNotificationChannel(it) }
     }
 }

@@ -46,6 +46,22 @@ public class EinsatzAppSettingsService {
     }
 
     @Transactional(readOnly = true)
+    public String testAlarmPhone(long unitId) {
+        return settingsRepository.findByUnitId(unitId)
+                .map(UnitEinsatzappSettings::getTestAlarmPhone)
+                .filter(phone -> phone != null && !phone.isBlank())
+                .map(String::trim)
+                .orElse("");
+    }
+
+    @Transactional
+    public void saveTestAlarmPhone(long unitId, String phone) {
+        UnitEinsatzappSettings settings = ensureSettings(unitId);
+        settings.setTestAlarmPhone(phone == null || phone.isBlank() ? null : phone.trim());
+        settingsRepository.save(settings);
+    }
+
+    @Transactional(readOnly = true)
     public long countDevices(long unitId) {
         return deviceTokenRepository.countByUnitId(unitId);
     }

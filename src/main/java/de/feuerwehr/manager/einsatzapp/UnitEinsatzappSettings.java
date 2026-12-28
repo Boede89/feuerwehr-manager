@@ -33,6 +33,9 @@ public class UnitEinsatzappSettings {
     @Column(name = "push_enabled", nullable = false)
     private boolean pushEnabled;
 
+    @Column(name = "test_alarm_phone", length = 64)
+    private String testAlarmPhone;
+
     @Column(name = "updated_at", nullable = false, insertable = false, updatable = false)
     private Instant updatedAt;
 }

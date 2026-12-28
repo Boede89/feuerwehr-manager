@@ -189,6 +189,27 @@ public class EinsatzAppIncidentService {
                         vehicle != null ? vehicle.getName() : null));
             }
         }
+        java.util.Set<Long> listed = new java.util.HashSet<>();
+        for (PersonHit hit : responses) {
+            listed.add(hit.personId());
+        }
+        for (Map.Entry<Long, Long> entry : vehicleByPerson.entrySet()) {
+            if (!listed.add(entry.getKey())) {
+                continue;
+            }
+            Person person = personById.get(entry.getKey());
+            if (person == null) {
+                continue;
+            }
+            Vehicle vehicle = vehicleById.get(entry.getValue());
+            responses.add(new PersonHit(
+                    person.getId(),
+                    tabletName(person),
+                    "manuell",
+                    false,
+                    entry.getValue(),
+                    vehicle != null ? vehicle.getName() : null));
+        }
 
         List<RosterPerson> roster = new ArrayList<>();
         Map<Long, String> responseLabel = new HashMap<>();

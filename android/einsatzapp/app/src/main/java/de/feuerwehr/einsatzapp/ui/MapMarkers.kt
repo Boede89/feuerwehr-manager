@@ -13,26 +13,49 @@ import android.graphics.drawable.Drawable
 
 fun flameMarkerIcon(context: Context): Drawable {
     val density = context.resources.displayMetrics.density
-    val size = (56 * density).toInt().coerceAtLeast(72)
-    val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+    val width = (52 * density).toInt().coerceAtLeast(78)
+    val height = (68 * density).toInt().coerceAtLeast(102)
+    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bitmap)
-    val outer = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#E63022") }
-    val inner = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#FBBF24") }
-    val path = Path()
-    val cx = size / 2f
-    path.moveTo(cx, size * 0.08f)
-    path.cubicTo(size * 0.78f, size * 0.32f, size * 0.92f, size * 0.52f, cx, size * 0.94f)
-    path.cubicTo(size * 0.08f, size * 0.52f, size * 0.22f, size * 0.32f, cx, size * 0.08f)
-    path.close()
-    canvas.drawPath(path, outer)
-    val innerPath = Path()
-    innerPath.moveTo(cx, size * 0.38f)
-    innerPath.cubicTo(size * 0.66f, size * 0.52f, size * 0.68f, size * 0.66f, cx, size * 0.84f)
-    innerPath.cubicTo(size * 0.32f, size * 0.66f, size * 0.34f, size * 0.52f, cx, size * 0.38f)
-    innerPath.close()
-    canvas.drawPath(innerPath, inner)
+    val cx = width / 2f
+    val headR = width * 0.38f
+    val headCy = headR + 4f * density
+
+    val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#55000000") }
+    canvas.drawCircle(cx + 1.5f * density, headCy + 2.5f * density, headR, shadow)
+
+    val pin = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#C81E1E") }
+    val pinPath = Path().apply {
+        addCircle(cx, headCy, headR, Path.Direction.CW)
+        moveTo(cx - headR * 0.72f, headCy + headR * 0.42f)
+        lineTo(cx, height - 3f * density)
+        lineTo(cx + headR * 0.72f, headCy + headR * 0.42f)
+        close()
+    }
+    canvas.drawPath(pinPath, pin)
+    canvas.drawCircle(cx, headCy, headR, pin)
+
+    val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+    canvas.drawCircle(cx, headCy, headR * 0.72f, ring)
+
+    val flameOuter = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#EA580C") }
+    val flameInner = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#FACC15") }
+    val flame = Path().apply {
+        moveTo(cx, headCy - headR * 0.48f)
+        cubicTo(cx + headR * 0.42f, headCy - headR * 0.08f, cx + headR * 0.38f, headCy + headR * 0.28f, cx, headCy + headR * 0.46f)
+        cubicTo(cx - headR * 0.38f, headCy + headR * 0.28f, cx - headR * 0.42f, headCy - headR * 0.08f, cx, headCy - headR * 0.48f)
+        close()
+    }
+    canvas.drawPath(flame, flameOuter)
+    val core = Path().apply {
+        moveTo(cx, headCy - headR * 0.12f)
+        cubicTo(cx + headR * 0.18f, headCy + headR * 0.08f, cx + headR * 0.16f, headCy + headR * 0.26f, cx, headCy + headR * 0.36f)
+        cubicTo(cx - headR * 0.16f, headCy + headR * 0.26f, cx - headR * 0.18f, headCy + headR * 0.08f, cx, headCy - headR * 0.12f)
+        close()
+    }
+    canvas.drawPath(core, flameInner)
     return BitmapDrawable(context.resources, bitmap).apply {
-        setBounds(0, 0, size, size)
+        setBounds(0, 0, width, height)
     }
 }
 

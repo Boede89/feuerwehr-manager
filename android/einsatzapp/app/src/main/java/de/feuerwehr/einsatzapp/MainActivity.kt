@@ -2,8 +2,10 @@ package de.feuerwehr.einsatzapp
 
 import android.Manifest
 import android.app.AlertDialog
+import android.app.KeyguardManager
 import android.os.Build
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -26,6 +28,8 @@ import de.feuerwehr.einsatzapp.data.CredentialStore
 import de.feuerwehr.einsatzapp.data.ServerConfigStore
 import de.feuerwehr.einsatzapp.data.SessionStore
 import kotlinx.coroutines.flow.MutableStateFlow
+import de.feuerwehr.einsatzapp.fcm.AlarmLaunchHelper
+import de.feuerwehr.einsatzapp.fcm.AlarmOpenStore
 import de.feuerwehr.einsatzapp.fcm.DeviceRegistrar
 import de.feuerwehr.einsatzapp.fcm.AlarmNotificationHelper
 import de.feuerwehr.einsatzapp.fcm.PushMessagingService
@@ -75,6 +79,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         requestNotificationPermissionIfNeeded()
         requestLocationPermissionIfNeeded()
+        prepareAlarmWindow()
 
         setContent {
             FeuerwehrTheme {
@@ -104,7 +109,10 @@ class MainActivity : ComponentActivity() {
                             AlarmDetailScreen(
                                 alarmId = detailAlarmId,
                                 session = session!!,
-                                onBack = { detailAlarmId = 0L },
+                                onBack = {
+                                    detailAlarmId = 0L
+                                    AlarmOpenStore.clear(this@MainActivity)
+                                },
                             )
                         }
                         session == null -> {
@@ -155,12 +163,15 @@ class MainActivity : ComponentActivity() {
             viewModel.restoreSession()
         }
         handleAlarmIntent(intent)
+        restorePendingAlarm()
+        requestAlarmLaunchPermissionsIfNeeded()
     }
 
     override fun onResume() {
         super.onResume()
         AlarmNotificationHelper.dismissActiveAlarm(this)
         LocationTrackingController.startIfPossible(this)
+        restorePendingAlarm()
         lifecycleScope.launch {
             viewModel.restoreSession()
         }
@@ -175,10 +186,36 @@ class MainActivity : ComponentActivity() {
     private fun handleAlarmIntent(intent: android.content.Intent?) {
         val alarmId = intent?.getLongExtra(PushMessagingService.EXTRA_ALARM_ID, 0L) ?: 0L
         if (alarmId > 0L && alarmId != 999_001L) {
+            AlarmOpenStore.save(this, alarmId)
             pendingOpenAlarmId.value = alarmId
+            prepareAlarmWindow()
             lifecycleScope.launch {
                 viewModel.refreshAlarms()
             }
+        }
+    }
+
+    private fun restorePendingAlarm() {
+        val stored = AlarmOpenStore.peek(this)
+        if (stored > 0L && stored != 999_001L) {
+            pendingOpenAlarmId.value = stored
+        }
+    }
+
+    private fun prepareAlarmWindow() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            setShowWhenLocked(true)
+            setTurnScreenOn(true)
+        } else {
+            @Suppress("DEPRECATION")
+            window.addFlags(
+                WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
+                    WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON or
+                    WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD,
+            )
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            getSystemService(KeyguardManager::class.java)?.requestDismissKeyguard(this, null)
         }
     }
 
@@ -196,6 +233,24 @@ class MainActivity : ComponentActivity() {
         }
         requestBackgroundLocationIfNeeded()
         LocationTrackingController.startIfPossible(this)
+    }
+
+    private fun requestAlarmLaunchPermissionsIfNeeded() {
+        if (AlarmLaunchHelper.canDrawOverlays(this) && AlarmLaunchHelper.canUseFullScreenIntent(this)) {
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle(getString(R.string.alarm_launch_title))
+            .setMessage(getString(R.string.alarm_launch_message))
+            .setPositiveButton(getString(R.string.alarm_launch_continue)) { _, _ ->
+                if (!AlarmLaunchHelper.canUseFullScreenIntent(this)) {
+                    AlarmLaunchHelper.openFullScreenIntentSettings(this)
+                } else {
+                    AlarmLaunchHelper.openOverlaySettings(this)
+                }
+            }
+            .setNegativeButton(getString(R.string.location_background_later), null)
+            .show()
     }
 
     private fun requestBackgroundLocationIfNeeded() {

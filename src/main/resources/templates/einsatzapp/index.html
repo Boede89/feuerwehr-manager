@@ -39,6 +39,12 @@
           </div>
         </div>
         <div class="form-group">
+          <label for="testAlarmSavedPhone">Telefonnummer für Testalarme</label>
+          <input id="testAlarmSavedPhone" name="reporterPhone" type="text" maxlength="64"
+                 th:value="${testAlarmPhone}" placeholder="z. B. 0172 1234567"/>
+          <p class="hint">Wird gespeichert und auch bei Zufallsdaten mitgeschickt, damit der Anrufen-Button getestet werden kann.</p>
+        </div>
+        <div class="form-group">
           <span class="form-label">Daten</span>
           <div class="radio-group">
             <label class="radio-row">
@@ -69,10 +75,6 @@
               <label for="testAlarmReporter">Meldender</label>
               <input id="testAlarmReporter" name="reporterName" type="text" maxlength="255"/>
             </div>
-            <div class="form-group">
-              <label for="testAlarmPhone">Telefon</label>
-              <input id="testAlarmPhone" name="reporterPhone" type="text" maxlength="64"/>
-            </div>
             <div class="form-group form-group--full">
               <label for="testAlarmText">Meldung</label>
               <textarea id="testAlarmText" name="text" rows="3" maxlength="2000"></textarea>
@@ -81,6 +83,8 @@
         </div>
         <button type="submit" class="btn btn--primary"
                 th:disabled="${vehicleTestTargets == null or #lists.isEmpty(vehicleTestTargets)}">Testalarm senden</button>
+        <button type="submit" class="btn btn--outline"
+                th:formaction="@{/einsatzapp/test-alarm-phone}">Telefonnummer speichern</button>
       </form>
     </div>
   </div>

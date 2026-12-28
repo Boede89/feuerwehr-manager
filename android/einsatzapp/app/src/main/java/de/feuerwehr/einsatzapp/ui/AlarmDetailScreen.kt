@@ -98,7 +98,7 @@ fun AlarmDetailScreen(
     val scope = rememberCoroutineScope()
     var detail by remember { mutableStateOf<IncidentDetailResponse?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
-    var tab by remember { mutableStateOf(IncidentTab.EINSATZ) }
+    var tab by remember(alarmId) { mutableStateOf(IncidentTab.EINSATZ) }
     var selectedVehicleId by remember { mutableLongStateOf(0L) }
     var searchOpen by remember { mutableStateOf(false) }
     var search by remember { mutableStateOf("") }
@@ -411,11 +411,12 @@ private fun PersonalPane(
             ) {
                 detail.vehicles.forEach { vehicle ->
                     val selected = vehicle.vehicleId == selectedVehicleId
+                    val tileColor = vehicleTileColor(detail.vehicles, vehicle.vehicleId) ?: Color.White
                     Column(
                         Modifier
                             .fillMaxWidth()
-                            .border(if (selected) 2.dp else 1.dp, if (selected) FeuerwehrRot else FeuerwehrBorder, RoundedCornerShape(12.dp))
-                            .background(Color.White, RoundedCornerShape(12.dp))
+                            .border(if (selected) 3.dp else 1.dp, if (selected) FeuerwehrRot else tileColor, RoundedCornerShape(12.dp))
+                            .background(tileColor, RoundedCornerShape(12.dp))
                             .clickable { onSelectVehicle(vehicle.vehicleId) }
                             .padding(14.dp),
                     ) {
@@ -453,6 +454,7 @@ private fun PersonalPane(
                                 vehicleName = selectedName,
                                 assignedVehicleId = assigned?.vehicleId,
                                 assignedVehicleName = assigned?.vehicleName,
+                                assignedColor = vehicleTileColor(detail.vehicles, assigned?.vehicleId),
                             ) { onAssign(person.personId) }
                         }
                     }
@@ -460,9 +462,18 @@ private fun PersonalPane(
                 } else {
                     Text("Rückmeldung", fontWeight = FontWeight.SemiBold)
                     Text("Tippen weist $selectedName zu", color = FeuerwehrTextMuted, fontSize = 12.sp)
+                    val sortedResponses = detail.responses.sortedWith(
+                        compareBy<de.feuerwehr.einsatzapp.data.PersonHitDto> { person ->
+                            when (person.vehicleId) {
+                                selectedVehicleId -> 0
+                                null, 0L -> 2
+                                else -> 1
+                            }
+                        }.thenBy { it.name },
+                    )
                     Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                        detail.responses.forEach { person ->
-                            val assignedColor = assignedPersonColor(person.vehicleId)
+                        sortedResponses.forEach { person ->
+                            val assignedColor = vehicleTileColor(detail.vehicles, person.vehicleId)
                             Row(
                                 Modifier
                                     .fillMaxWidth()
@@ -494,9 +505,9 @@ private fun PersonSearchRow(
     vehicleName: String,
     assignedVehicleId: Long?,
     assignedVehicleName: String?,
+    assignedColor: Color?,
     onAdd: () -> Unit,
 ) {
-    val assignedColor = assignedPersonColor(assignedVehicleId)
     Row(
         Modifier
             .fillMaxWidth()
@@ -679,19 +690,25 @@ private fun IncidentMap(detail: IncidentDetailResponse, modifier: Modifier) {
     )
 }
 
-private val assignedPersonPalette = listOf(
-    Color(0xFFDBEAFE),
-    Color(0xFFDCFCE7),
-    Color(0xFFFEF3C7),
-    Color(0xFFFCE7F3),
-    Color(0xFFE0E7FF),
-    Color(0xFFFFEDD5),
+private val vehicleTilePalette = listOf(
+    Color(0xFFBFDBFE),
+    Color(0xFFBBF7D0),
+    Color(0xFFFDE68A),
+    Color(0xFFFBCFE8),
+    Color(0xFFC7D2FE),
+    Color(0xFFFED7AA),
+    Color(0xFFA5F3FC),
+    Color(0xFFDDD6FE),
 )
 
-private fun assignedPersonColor(vehicleId: Long?): Color? {
+private fun vehicleTileColor(
+    vehicles: List<de.feuerwehr.einsatzapp.data.VehicleTileDto>,
+    vehicleId: Long?,
+): Color? {
     if (vehicleId == null || vehicleId <= 0L) return null
-    val index = ((vehicleId - 1) % assignedPersonPalette.size).toInt()
-    return assignedPersonPalette[index]
+    val index = vehicles.indexOfFirst { it.vehicleId == vehicleId }
+    val paletteIndex = if (index >= 0) index else ((vehicleId - 1) % vehicleTilePalette.size).toInt()
+    return vehicleTilePalette[paletteIndex % vehicleTilePalette.size]
 }
 
 @Composable

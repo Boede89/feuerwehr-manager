@@ -62,6 +62,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import de.feuerwehr.einsatzapp.R
 import de.feuerwehr.einsatzapp.data.PushPreferencesStore
 import de.feuerwehr.einsatzapp.data.SessionStore
+import de.feuerwehr.einsatzapp.fcm.AlarmLaunchHelper
 import de.feuerwehr.einsatzapp.fcm.AlarmNotificationHelper
 import de.feuerwehr.einsatzapp.location.LocationPermissionHelper
 import de.feuerwehr.einsatzapp.settings.AlarmToneCatalog
@@ -537,6 +538,8 @@ private fun DeviceSettingsTab() {
     val notificationsOk = remember(refreshKey) { SystemSettingsHelper.hasNotificationPermission(context) }
     val batteryOk = remember(refreshKey) { SystemSettingsHelper.isBatteryOptimizationDisabled(context) }
     val locationOk = remember(refreshKey) { LocationPermissionHelper.hasBackgroundLocation(context) }
+    val overlayOk = remember(refreshKey) { AlarmLaunchHelper.canDrawOverlays(context) }
+    val fullScreenOk = remember(refreshKey) { AlarmLaunchHelper.canUseFullScreenIntent(context) }
 
     Column(
         modifier = Modifier
@@ -571,6 +574,20 @@ private fun DeviceSettingsTab() {
         )
 
         DeviceSettingsItem(
+            title = "Vollbild-Alarm",
+            description = "Erlaubt, die Einsatzansicht bei einem Alarm direkt zu öffnen.",
+            statusOk = fullScreenOk,
+            onClick = { AlarmLaunchHelper.openFullScreenIntentSettings(context) },
+        )
+
+        DeviceSettingsItem(
+            title = "Über anderen Apps anzeigen",
+            description = "Nötig, damit sich die App auch öffnet, wenn sie komplett geschlossen ist.",
+            statusOk = overlayOk,
+            onClick = { AlarmLaunchHelper.openOverlaySettings(context) },
+        )
+
+        DeviceSettingsItem(
             title = "Standort immer zulassen",
             description = "Für den Fahrzeugstandort Standort auf „Immer zulassen“ stellen. Android zeigt zuerst nur „Bei Nutzung der App“.",
             statusOk = locationOk,
@@ -580,7 +597,7 @@ private fun DeviceSettingsTab() {
         DeviceSettingsItem(
             title = "App-Info & Berechtigungen",
             description = "Alle Berechtigungen der Einsatz-App prüfen.",
-            statusOk = notificationsOk && batteryOk && locationOk,
+            statusOk = notificationsOk && batteryOk && locationOk && overlayOk && fullScreenOk,
             onClick = { SystemSettingsHelper.openAppDetails(context) },
         )
 

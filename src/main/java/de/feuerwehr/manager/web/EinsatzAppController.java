@@ -58,11 +58,30 @@ public class EinsatzAppController {
             model.addAttribute("vehicleTestTargets", vehicleTestAlarmService.listTargetVehicles(unit.getId()));
             model.addAttribute("openVehicleTestAlarms", vehicleTestAlarmService.listOpen(unit.getId()));
             model.addAttribute("unitCity", unit.getPostalCity());
+            model.addAttribute("testAlarmPhone", einsatzAppSettingsService.testAlarmPhone(unit.getId()));
             return "einsatzapp/index";
         } catch (IllegalArgumentException e) {
             redirectAttributes.addFlashAttribute("error", e.getMessage());
             return redirectHome(unitId);
         }
+    }
+
+    @PostMapping("/test-alarm-phone")
+    public String saveTestAlarmPhone(
+            @AuthenticationPrincipal AppUserDetails actor,
+            @RequestParam(name = "unit") long unitId,
+            @RequestParam(required = false) String reporterPhone,
+            RedirectAttributes redirectAttributes) {
+        try {
+            accessControlService.requireSuperAdmin(actor);
+            accessControlService.requireUnitAccess(actor, unitId);
+            einsatzAppSettingsService.saveTestAlarmPhone(unitId, reporterPhone);
+            redirectAttributes.addFlashAttribute("saved", true);
+            redirectAttributes.addFlashAttribute("message", "Telefonnummer für Testalarme gespeichert.");
+        } catch (IllegalArgumentException e) {
+            redirectAttributes.addFlashAttribute("error", e.getMessage());
+        }
+        return "redirect:/einsatzapp?unit=" + unitId;
     }
 
     @PostMapping("/test-alarm")
