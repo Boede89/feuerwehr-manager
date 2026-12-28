@@ -95,6 +95,8 @@ private enum class IncidentTab(val label: String) {
 fun AlarmDetailScreen(
     alarmId: Long,
     session: SessionStore.UserSession,
+    openAlarms: List<de.feuerwehr.einsatzapp.data.DiveraAlarmSummary>,
+    onSelectAlarm: (Long) -> Unit,
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -110,6 +112,7 @@ fun AlarmDetailScreen(
     var berichtDirty by remember { mutableStateOf(false) }
     var berichtMessage by remember { mutableStateOf<String?>(null) }
     var photoMenu by remember { mutableStateOf(false) }
+    var incidentPicker by remember { mutableStateOf(false) }
 
     suspend fun currentSession(): SessionStore.UserSession {
         return SessionStore(context).session.first() ?: session
@@ -167,6 +170,10 @@ fun AlarmDetailScreen(
     }
 
     LaunchedEffect(alarmId, session.sessionCookie) {
+        detail = null
+        berichtDirty = false
+        berichtMessage = null
+        incidentPicker = false
         while (true) {
             reload()
             sendLocationIfPossible(context, session)
@@ -226,15 +233,58 @@ fun AlarmDetailScreen(
                             .weight(1f)
                             .fillMaxHeight()
                             .background(if (selected) FeuerwehrRot else FeuerwehrRotDunkel)
-                            .clickable { tab = item; searchOpen = false },
+                            .clickable {
+                                tab = item
+                                searchOpen = false
+                                incidentPicker = item == IncidentTab.EINSATZ && openAlarms.size > 1
+                            },
                         contentAlignment = Alignment.Center,
                     ) {
+                        val label = if (item == IncidentTab.EINSATZ && openAlarms.size > 1) {
+                            "${item.label} (${openAlarms.size})"
+                        } else {
+                            item.label
+                        }
                         Text(
-                            item.label,
+                            label,
                             color = Color.White,
                             fontSize = 20.sp,
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
                         )
+                    }
+                }
+            }
+        }
+        if (incidentPicker && openAlarms.size > 1) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .background(Color.White)
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text("Einsatz wählen", fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
+                openAlarms.forEach { alarm ->
+                    val selectedAlarm = alarm.id == alarmId
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .background(
+                                if (selectedAlarm) Color(0xFFFEE2E2) else FeuerwehrBg,
+                                RoundedCornerShape(10.dp),
+                            )
+                            .clickable {
+                                incidentPicker = false
+                                if (alarm.id != alarmId) {
+                                    onSelectAlarm(alarm.id)
+                                }
+                            }
+                            .padding(12.dp),
+                    ) {
+                        Text(alarm.title ?: "Einsatz", fontWeight = FontWeight.SemiBold)
+                        if (!alarm.address.isNullOrBlank()) {
+                            Text(alarm.address, color = FeuerwehrTextMuted)
+                        }
                     }
                 }
             }
@@ -697,6 +747,12 @@ private fun IncidentMap(detail: IncidentDetailResponse, modifier: Modifier) {
         update = { map ->
             map.clipToOutline = true
             map.clipChildren = true
+            val sceneKey = "$lat,$lng"
+            if (map.tag != sceneKey) {
+                map.controller.setZoom(16.5)
+                map.controller.setCenter(GeoPoint(lat, lng))
+                map.tag = sceneKey
+            }
             map.overlays.removeAll { it is Marker }
             val scene = Marker(map)
             scene.position = GeoPoint(lat, lng)

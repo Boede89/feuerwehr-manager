@@ -109,6 +109,8 @@ class MainActivity : ComponentActivity() {
                             AlarmDetailScreen(
                                 alarmId = detailAlarmId,
                                 session = session!!,
+                                openAlarms = alarms,
+                                onSelectAlarm = { detailAlarmId = it },
                                 onBack = {
                                     detailAlarmId = 0L
                                     AlarmOpenStore.clear(this@MainActivity)
@@ -169,7 +171,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        AlarmNotificationHelper.dismissActiveAlarm(this)
+        AlarmNotificationHelper.dismissAlarmNotification(this)
         LocationTrackingController.startIfPossible(this)
         restorePendingAlarm()
         lifecycleScope.launch {

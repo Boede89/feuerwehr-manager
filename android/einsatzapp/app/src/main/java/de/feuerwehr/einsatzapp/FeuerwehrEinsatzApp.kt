@@ -25,7 +25,7 @@ class FeuerwehrEinsatzApp : Application() {
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) {
                 AppForegroundTracker.setInForeground(true)
-                AlarmNotificationHelper.dismissActiveAlarm(this@FeuerwehrEinsatzApp)
+                AlarmNotificationHelper.dismissAlarmNotification(this@FeuerwehrEinsatzApp)
             }
 
             override fun onStop(owner: LifecycleOwner) {

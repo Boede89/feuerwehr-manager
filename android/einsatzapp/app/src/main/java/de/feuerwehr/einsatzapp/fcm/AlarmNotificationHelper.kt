@@ -119,6 +119,11 @@ object AlarmNotificationHelper {
       clearActiveNotifications(context)
   }
 
+  /** Entfernt die Benachrichtigung, lässt den laufenden Alarmton aber zu Ende spielen. */
+  fun dismissAlarmNotification(context: Context) {
+      clearActiveNotifications(context)
+  }
+
   fun playPreviewSound(context: Context, uri: Uri, volumePercent: Int) {
       stopPreviewSound()
       startOneShotPlayer(
