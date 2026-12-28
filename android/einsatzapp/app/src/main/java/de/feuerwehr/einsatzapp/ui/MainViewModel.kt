@@ -19,6 +19,8 @@ import de.feuerwehr.einsatzapp.fcm.TokenRefreshWorker
 import de.feuerwehr.einsatzapp.location.LocationTrackingController
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -60,6 +62,7 @@ class MainViewModel(
 
     private val _isBusy = MutableStateFlow(false)
     val isBusy: StateFlow<Boolean> = _isBusy.asStateFlow()
+    private val sessionGate = Mutex()
 
     fun clearStatus() {
         _statusMessage.value = null
@@ -67,11 +70,13 @@ class MainViewModel(
 
     fun restoreSession() {
         viewModelScope.launch {
-            if (sessionStore.session.first() == null) return@launch
-            _isBusy.value = true
-            ensureSessionOrReLogin()
-            refreshAlarmsInternal(retryOnExpired = false)
-            _isBusy.value = false
+            sessionGate.withLock {
+                if (sessionStore.session.first() == null) return@withLock
+                _isBusy.value = true
+                ensureSessionOrReLogin()
+                refreshAlarmsLocked(retryOnExpired = true)
+                _isBusy.value = false
+            }
         }
     }
 
@@ -123,7 +128,9 @@ class MainViewModel(
                 }
                 TokenRefreshWorker.schedule(appContext)
                 LocationTrackingController.startIfPossible(appContext)
-                refreshAlarmsInternal(retryOnExpired = false)
+                sessionGate.withLock {
+                    refreshAlarmsLocked(retryOnExpired = false)
+                }
             }
             _statusMessage.value = result.fold(
                 onSuccess = { "Angemeldet — Gerät registriert" },
@@ -167,11 +174,13 @@ class MainViewModel(
 
     fun refreshAlarms() {
         viewModelScope.launch {
-            refreshAlarmsInternal(retryOnExpired = true)
+            sessionGate.withLock {
+                refreshAlarmsLocked(retryOnExpired = true)
+            }
         }
     }
 
-    private suspend fun refreshAlarmsInternal(retryOnExpired: Boolean) {
+    private suspend fun refreshAlarmsLocked(retryOnExpired: Boolean) {
         val current = sessionStore.session.first() ?: return
         if (current.unitId <= 0) {
             _statusMessage.value = "Keine Einheit am Benutzer — Admin muss Einheit zuweisen"
@@ -189,13 +198,15 @@ class MainViewModel(
                 _statusMessage.value = response.message ?: "Einsätze nicht verfügbar"
             }
         }.onFailure { error ->
-            if (retryOnExpired && error is SessionExpiredException && trySilentReLogin()) {
-                refreshAlarmsInternal(retryOnExpired = false)
+            if (error is SessionExpiredException && retryOnExpired && trySilentReLogin()) {
+                refreshAlarmsLocked(retryOnExpired = false)
                 return
             }
             if (error is SessionExpiredException) {
-                sessionStore.clear()
-                _statusMessage.value = "Sitzung abgelaufen — bitte erneut anmelden"
+                if (credentialStore.load() == null) {
+                    sessionStore.clear()
+                    _statusMessage.value = "Sitzung abgelaufen — bitte erneut anmelden"
+                }
             } else {
                 _statusMessage.value = error.message
             }
@@ -206,13 +217,11 @@ class MainViewModel(
     private suspend fun ensureSessionOrReLogin() {
         val current = sessionStore.session.first() ?: return
         val baseUrl = serverConfigStore.currentServerBaseUrl()
-        val valid = withContext(Dispatchers.IO) {
-            FeuerwehrApiClient.instance.fetchSession(baseUrl, current.sessionCookie).isSuccess
+        val check = withContext(Dispatchers.IO) {
+            FeuerwehrApiClient.instance.fetchSession(baseUrl, current.sessionCookie)
         }
-        if (!valid) {
-            if (!trySilentReLogin()) {
-                sessionStore.clear()
-            }
+        if (check.exceptionOrNull() is SessionExpiredException) {
+            trySilentReLogin()
         }
     }
 

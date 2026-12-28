@@ -57,7 +57,10 @@ import de.feuerwehr.einsatzapp.data.FeuerwehrApiClient
 import de.feuerwehr.einsatzapp.data.IncidentDetailResponse
 import de.feuerwehr.einsatzapp.data.RosterPersonDto
 import de.feuerwehr.einsatzapp.data.ServerConfigStore
+import de.feuerwehr.einsatzapp.data.SessionExpiredException
+import de.feuerwehr.einsatzapp.data.SessionRefreshHelper
 import de.feuerwehr.einsatzapp.data.SessionStore
+import kotlinx.coroutines.flow.first
 import de.feuerwehr.einsatzapp.data.VehicleStatusDto
 import de.feuerwehr.einsatzapp.ui.theme.FeuerwehrBg
 import de.feuerwehr.einsatzapp.ui.theme.FeuerwehrBorder
@@ -108,11 +111,33 @@ fun AlarmDetailScreen(
     var berichtMessage by remember { mutableStateOf<String?>(null) }
     var photoMenu by remember { mutableStateOf(false) }
 
-    suspend fun reload() {
+    suspend fun currentSession(): SessionStore.UserSession {
+        return SessionStore(context).session.first() ?: session
+    }
+
+    suspend fun fetchIncidentWithSession(): Result<IncidentDetailResponse> {
         val base = ServerConfigStore(context).currentServerBaseUrl()
-        val result = withContext(Dispatchers.IO) {
-            FeuerwehrApiClient.instance.fetchIncident(base, session.sessionCookie, session.unitId, alarmId)
+        val active = currentSession()
+        val first = withContext(Dispatchers.IO) {
+            FeuerwehrApiClient.instance.fetchIncident(base, active.sessionCookie, active.unitId, alarmId)
         }
+        if (first.exceptionOrNull() !is SessionExpiredException) {
+            return first
+        }
+        val relogged = withContext(Dispatchers.IO) {
+            SessionRefreshHelper.silentReLogin(context)
+        }
+        if (!relogged) {
+            return first
+        }
+        val fresh = currentSession()
+        return withContext(Dispatchers.IO) {
+            FeuerwehrApiClient.instance.fetchIncident(base, fresh.sessionCookie, fresh.unitId, alarmId)
+        }
+    }
+
+    suspend fun reload() {
+        val result = fetchIncidentWithSession()
         result.onSuccess {
             detail = it
             error = null
@@ -122,8 +147,10 @@ fun AlarmDetailScreen(
             if (!berichtDirty) {
                 bericht = it.kurzbericht.orEmpty()
             }
-        }.onFailure {
-            error = it.message
+        }.onFailure { failure ->
+            if (failure !is SessionExpiredException) {
+                error = failure.message
+            }
         }
     }
 
@@ -139,7 +166,7 @@ fun AlarmDetailScreen(
         }
     }
 
-    LaunchedEffect(alarmId) {
+    LaunchedEffect(alarmId, session.sessionCookie) {
         while (true) {
             reload()
             sendLocationIfPossible(context, session)
@@ -152,9 +179,10 @@ fun AlarmDetailScreen(
             runAction {
                 val bytes = bitmap.toJpeg()
                 val base = ServerConfigStore(context).currentServerBaseUrl()
+                val active = currentSession()
                 withContext(Dispatchers.IO) {
                     FeuerwehrApiClient.instance.uploadPhoto(
-                        base, session.sessionCookie, session.unitId, alarmId, "kamera.jpg", "image/jpeg", bytes,
+                        base, active.sessionCookie, active.unitId, alarmId, "kamera.jpg", "image/jpeg", bytes,
                     ).getOrThrow()
                 }
             }
@@ -167,9 +195,10 @@ fun AlarmDetailScreen(
                     ?: error("Bild konnte nicht gelesen werden")
                 val mime = context.contentResolver.getType(uri) ?: "image/jpeg"
                 val base = ServerConfigStore(context).currentServerBaseUrl()
+                val active = currentSession()
                 withContext(Dispatchers.IO) {
                     FeuerwehrApiClient.instance.uploadPhoto(
-                        base, session.sessionCookie, session.unitId, alarmId, "foto.jpg", mime, bytes,
+                        base, active.sessionCookie, active.unitId, alarmId, "foto.jpg", mime, bytes,
                     ).getOrThrow()
                 }
             }
@@ -232,9 +261,10 @@ fun AlarmDetailScreen(
                     if (selectedVehicleId > 0) {
                         runAction {
                             val base = ServerConfigStore(context).currentServerBaseUrl()
+                            val active = currentSession()
                             withContext(Dispatchers.IO) {
                                 FeuerwehrApiClient.instance.assignCrew(
-                                    base, session.sessionCookie, session.unitId, alarmId, personId, selectedVehicleId,
+                                    base, active.sessionCookie, active.unitId, alarmId, personId, selectedVehicleId,
                                 ).getOrThrow()
                             }
                         }
@@ -252,9 +282,10 @@ fun AlarmDetailScreen(
                         note = ""
                         runAction {
                             val base = ServerConfigStore(context).currentServerBaseUrl()
+                            val active = currentSession()
                             withContext(Dispatchers.IO) {
                                 FeuerwehrApiClient.instance.sendRueckmeldung(
-                                    base, session.sessionCookie, session.unitId, alarmId, text,
+                                    base, active.sessionCookie, active.unitId, alarmId, text,
                                 ).getOrThrow()
                             }
                         }
@@ -288,9 +319,10 @@ fun AlarmDetailScreen(
                         },
                     ) {
                         val base = ServerConfigStore(context).currentServerBaseUrl()
+                        val active = currentSession()
                         withContext(Dispatchers.IO) {
                             FeuerwehrApiClient.instance.saveBericht(
-                                base, session.sessionCookie, session.unitId, alarmId, bericht,
+                                base, active.sessionCookie, active.unitId, alarmId, bericht,
                             ).getOrThrow()
                         }
                     }
@@ -298,9 +330,10 @@ fun AlarmDetailScreen(
                 onDeletePhoto = { photoId ->
                     runAction {
                         val base = ServerConfigStore(context).currentServerBaseUrl()
+                        val active = currentSession()
                         withContext(Dispatchers.IO) {
                             FeuerwehrApiClient.instance.deletePhoto(
-                                base, session.sessionCookie, session.unitId, alarmId, photoId,
+                                base, active.sessionCookie, active.unitId, alarmId, photoId,
                             ).getOrThrow()
                         }
                     }
@@ -774,9 +807,10 @@ private suspend fun sendLocationIfPossible(context: android.content.Context, ses
         ?: manager.getLastKnownLocation(LocationManager.NETWORK_PROVIDER)
         ?: return
     val base = ServerConfigStore(context).currentServerBaseUrl()
+    val active = SessionStore(context).session.first() ?: session
     withContext(Dispatchers.IO) {
         FeuerwehrApiClient.instance.sendPosition(
-            base, session.sessionCookie, session.unitId, location.latitude, location.longitude,
+            base, active.sessionCookie, active.unitId, location.latitude, location.longitude,
         )
     }
 }
