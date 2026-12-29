@@ -66,8 +66,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.compose.runtime.collectAsState
 import de.feuerwehr.einsatzapp.data.FeuerwehrApiClient
 import de.feuerwehr.einsatzapp.data.IncidentDetailResponse
+import de.feuerwehr.einsatzapp.data.IncidentMutationApplier
+import de.feuerwehr.einsatzapp.data.IncidentSyncBus
+import de.feuerwehr.einsatzapp.data.OfflineMutation
+import de.feuerwehr.einsatzapp.data.OfflineSyncBus
+import de.feuerwehr.einsatzapp.data.OfflineSyncManager
 import de.feuerwehr.einsatzapp.data.RosterPersonDto
 import de.feuerwehr.einsatzapp.data.ServerConfigStore
 import de.feuerwehr.einsatzapp.data.ForceLogout
@@ -132,6 +138,11 @@ fun AlarmDetailScreen(
     var photoMenu by remember { mutableStateOf(false) }
     var incidentPicker by remember { mutableStateOf(false) }
     var unseenRueckmeldungen by remember(alarmId) { mutableIntStateOf(0) }
+    val incidentSync by IncidentSyncBus.notice.collectAsState()
+    val offlineSync = remember { OfflineSyncManager.get(context) }
+    val pendingCount by offlineSync.pendingCount.collectAsState()
+    val online by offlineSync.online.collectAsState()
+    val offlineTick by OfflineSyncBus.generation.collectAsState()
 
     suspend fun currentSession(): SessionStore.UserSession {
         return SessionStore(context).session.first() ?: session
@@ -163,35 +174,54 @@ fun AlarmDetailScreen(
     }
 
     suspend fun reload() {
+        offlineSync.flush()
         val result = fetchIncidentWithSession()
         result.onSuccess {
-            detail = it
+            offlineSync.rememberServerDetail(alarmId, it)
+            val merged = offlineSync.cachedDetail(alarmId) ?: it
+            detail = merged
             error = null
-            if (it.closed) {
+            if (merged.closed) {
                 onIncidentUnavailable()
             }
             if (selectedVehicleId == 0L) {
-                selectedVehicleId = it.defaultVehicleId ?: it.vehicles.firstOrNull()?.vehicleId ?: 0L
+                selectedVehicleId = merged.defaultVehicleId ?: merged.vehicles.firstOrNull()?.vehicleId ?: 0L
             }
             if (!berichtDirty) {
-                bericht = it.kurzbericht.orEmpty()
+                bericht = merged.kurzbericht.orEmpty()
             }
             if (tab == IncidentTab.RUECKMELDUNGEN) {
-                RueckmeldungSeenStore.markSeen(context, alarmId, RueckmeldungSeenStore.latestId(it.rueckmeldungen))
+                RueckmeldungSeenStore.markSeen(context, alarmId, RueckmeldungSeenStore.latestId(merged.rueckmeldungen))
                 unseenRueckmeldungen = 0
             } else {
                 unseenRueckmeldungen = RueckmeldungSeenStore.unseenCount(
                     context,
                     alarmId,
-                    it.rueckmeldungen,
+                    merged.rueckmeldungen,
                     session.userId,
                 )
             }
         }.onFailure { failure ->
-            if (failure !is SessionExpiredException) {
+            val cached = offlineSync.cachedDetail(alarmId)
+            if (cached != null) {
+                detail = cached
+                if (selectedVehicleId == 0L) {
+                    selectedVehicleId = cached.defaultVehicleId ?: cached.vehicles.firstOrNull()?.vehicleId ?: 0L
+                }
+                if (!berichtDirty) {
+                    bericht = cached.kurzbericht.orEmpty()
+                }
+                error = if (offlineSync.pendingFor(alarmId).isNotEmpty() || !offlineSync.isOnline()) {
+                    null
+                } else if (failure !is SessionExpiredException) {
+                    failure.message
+                } else {
+                    error
+                }
+            } else if (failure !is SessionExpiredException) {
                 error = failure.message
             }
-            if (failure.message?.contains("nicht gefunden", ignoreCase = true) == true) {
+            if (failure.message?.contains("nicht gefunden", ignoreCase = true) == true && cached == null) {
                 onIncidentUnavailable()
             }
         }
@@ -215,45 +245,103 @@ fun AlarmDetailScreen(
         }
     }
 
+    fun queueMutation(
+        type: String,
+        personId: Long? = null,
+        vehicleId: Long? = null,
+        role: String? = null,
+        enabled: Boolean? = null,
+        text: String? = null,
+        photoId: Long? = null,
+        photoName: String? = null,
+        photoMime: String? = null,
+        photoBytes: ByteArray? = null,
+        onSuccess: (() -> Unit)? = null,
+    ) {
+        scope.launch {
+            val mutation = OfflineMutation(
+                alarmId = alarmId,
+                unitId = session.unitId,
+                type = type,
+                personId = personId,
+                vehicleId = vehicleId,
+                role = role,
+                enabled = enabled,
+                text = text,
+                photoId = photoId,
+                photoName = photoName,
+                photoMime = photoMime,
+            )
+            val updated = offlineSync.applyLocal(alarmId, detail, mutation, photoBytes)
+            if (updated != null) {
+                detail = updated
+                if (!berichtDirty || type == IncidentMutationApplier.TYPE_KURZBERICHT) {
+                    bericht = updated.kurzbericht.orEmpty()
+                }
+            }
+            val flushed = offlineSync.flush()
+            if (flushed) {
+                error = null
+                onSuccess?.invoke()
+                reload()
+            } else {
+                error = null
+                onSuccess?.invoke()
+            }
+        }
+    }
+
     LaunchedEffect(alarmId, session.sessionCookie) {
-        detail = null
+        detail = offlineSync.cachedDetail(alarmId)
         berichtDirty = false
         berichtMessage = null
         incidentPicker = false
+        if (detail != null && !berichtDirty) {
+            bericht = detail?.kurzbericht.orEmpty()
+        }
         while (true) {
             reload()
             sendLocationIfPossible(context, session)
-            delay(5000)
+            delay(3000)
+        }
+    }
+
+    LaunchedEffect(incidentSync.generation, alarmId) {
+        if (incidentSync.alarmId == alarmId && alarmId > 0L) {
+            reload()
+        }
+    }
+
+    LaunchedEffect(offlineTick, alarmId) {
+        val cached = offlineSync.cachedDetail(alarmId)
+        if (cached != null && offlineSync.pendingFor(alarmId).isNotEmpty()) {
+            detail = cached
         }
     }
 
     val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
         if (bitmap != null) {
-            runAction {
-                val bytes = bitmap.toJpeg()
-                val base = ServerConfigStore(context).currentServerBaseUrl()
-                val active = currentSession()
-                withContext(Dispatchers.IO) {
-                    FeuerwehrApiClient.instance.uploadPhoto(
-                        base, active.sessionCookie, active.unitId, alarmId, "kamera.jpg", "image/jpeg", bytes,
-                    ).getOrThrow()
-                }
-            }
+            queueMutation(
+                type = IncidentMutationApplier.TYPE_PHOTO_ADD,
+                photoName = "kamera.jpg",
+                photoMime = "image/jpeg",
+                photoBytes = bitmap.toJpeg(),
+            )
         }
     }
     val galleryLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
-            runAction {
-                val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                    ?: error("Bild konnte nicht gelesen werden")
+            val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+            if (bytes == null) {
+                error = "Bild konnte nicht gelesen werden"
+            } else {
                 val mime = context.contentResolver.getType(uri) ?: "image/jpeg"
-                val base = ServerConfigStore(context).currentServerBaseUrl()
-                val active = currentSession()
-                withContext(Dispatchers.IO) {
-                    FeuerwehrApiClient.instance.uploadPhoto(
-                        base, active.sessionCookie, active.unitId, alarmId, "foto.jpg", mime, bytes,
-                    ).getOrThrow()
-                }
+                queueMutation(
+                    type = IncidentMutationApplier.TYPE_PHOTO_ADD,
+                    photoName = "foto.jpg",
+                    photoMime = mime,
+                    photoBytes = bytes,
+                )
             }
         }
     }
@@ -350,6 +438,18 @@ fun AlarmDetailScreen(
                 }
             }
         }
+        if (!online || pendingCount > 0) {
+            Text(
+                if (!online) {
+                    "Keine Verbindung. Änderungen bleiben gespeichert und werden später synchronisiert."
+                } else {
+                    "$pendingCount Änderung(en) werden synchronisiert."
+                },
+                color = FeuerwehrRot,
+                modifier = Modifier.padding(12.dp),
+                fontSize = 16.sp,
+            )
+        }
         if (error != null) {
             Text(error ?: "", color = FeuerwehrRot, modifier = Modifier.padding(12.dp))
         }
@@ -370,82 +470,30 @@ fun AlarmDetailScreen(
                 onCloseSearch = { searchOpen = false; search = "" },
                 onAssign = { personId ->
                     if (selectedVehicleId != 0L) {
-                        runAction {
-                            val base = ServerConfigStore(context).currentServerBaseUrl()
-                            val active = currentSession()
-                            withContext(Dispatchers.IO) {
-                                FeuerwehrApiClient.instance.assignCrew(
-                                    base, active.sessionCookie, active.unitId, alarmId, personId, selectedVehicleId,
-                                ).getOrThrow()
-                            }
-                        }
+                        queueMutation(
+                            type = IncidentMutationApplier.TYPE_ASSIGN,
+                            personId = personId,
+                            vehicleId = selectedVehicleId,
+                        )
                     }
                 },
                 onUnassign = { personId ->
-                    runAction {
-                        val base = ServerConfigStore(context).currentServerBaseUrl()
-                        val active = currentSession()
-                        withContext(Dispatchers.IO) {
-                            FeuerwehrApiClient.instance.unassignCrew(
-                                base, active.sessionCookie, active.unitId, alarmId, personId,
-                            ).getOrThrow()
-                        }
-                    }
+                    queueMutation(type = IncidentMutationApplier.TYPE_UNASSIGN, personId = personId)
                 },
                 onSetRole = { personId, role ->
-                    runAction {
-                        val base = ServerConfigStore(context).currentServerBaseUrl()
-                        val active = currentSession()
-                        withContext(Dispatchers.IO) {
-                            FeuerwehrApiClient.instance.setCrewRole(
-                                base, active.sessionCookie, active.unitId, alarmId, personId, role,
-                            ).getOrThrow()
-                        }
-                    }
+                    queueMutation(type = IncidentMutationApplier.TYPE_ROLE, personId = personId, role = role)
                 },
                 onSetPa = { personId, enabled ->
-                    runAction {
-                        val base = ServerConfigStore(context).currentServerBaseUrl()
-                        val active = currentSession()
-                        withContext(Dispatchers.IO) {
-                            FeuerwehrApiClient.instance.setCrewPa(
-                                base, active.sessionCookie, active.unitId, alarmId, personId, enabled,
-                            ).getOrThrow()
-                        }
-                    }
+                    queueMutation(type = IncidentMutationApplier.TYPE_PA, personId = personId, enabled = enabled)
                 },
                 onSetCsa = { personId, enabled ->
-                    runAction {
-                        val base = ServerConfigStore(context).currentServerBaseUrl()
-                        val active = currentSession()
-                        withContext(Dispatchers.IO) {
-                            FeuerwehrApiClient.instance.setCrewCsa(
-                                base, active.sessionCookie, active.unitId, alarmId, personId, enabled,
-                            ).getOrThrow()
-                        }
-                    }
+                    queueMutation(type = IncidentMutationApplier.TYPE_CSA, personId = personId, enabled = enabled)
                 },
                 onHide = { personId ->
-                    runAction {
-                        val base = ServerConfigStore(context).currentServerBaseUrl()
-                        val active = currentSession()
-                        withContext(Dispatchers.IO) {
-                            FeuerwehrApiClient.instance.hidePerson(
-                                base, active.sessionCookie, active.unitId, alarmId, personId,
-                            ).getOrThrow()
-                        }
-                    }
+                    queueMutation(type = IncidentMutationApplier.TYPE_HIDE, personId = personId)
                 },
                 onUnhide = { personId ->
-                    runAction {
-                        val base = ServerConfigStore(context).currentServerBaseUrl()
-                        val active = currentSession()
-                        withContext(Dispatchers.IO) {
-                            FeuerwehrApiClient.instance.unhidePerson(
-                                base, active.sessionCookie, active.unitId, alarmId, personId,
-                            ).getOrThrow()
-                        }
-                    }
+                    queueMutation(type = IncidentMutationApplier.TYPE_UNHIDE, personId = personId)
                 },
             )
             IncidentTab.FAHRZEUGE -> FahrzeugePane(current)
@@ -457,15 +505,7 @@ fun AlarmDetailScreen(
                     val text = note.trim()
                     if (text.isNotEmpty()) {
                         note = ""
-                        runAction {
-                            val base = ServerConfigStore(context).currentServerBaseUrl()
-                            val active = currentSession()
-                            withContext(Dispatchers.IO) {
-                                FeuerwehrApiClient.instance.sendRueckmeldung(
-                                    base, active.sessionCookie, active.unitId, alarmId, text,
-                                ).getOrThrow()
-                            }
-                        }
+                        queueMutation(type = IncidentMutationApplier.TYPE_RUECKMELDUNG, text = text)
                     }
                 },
             )
@@ -489,31 +529,21 @@ fun AlarmDetailScreen(
                     galleryLauncher.launch("image/*")
                 },
                 onSave = {
-                    runAction(
+                    queueMutation(
+                        type = IncidentMutationApplier.TYPE_KURZBERICHT,
+                        text = bericht,
                         onSuccess = {
                             berichtDirty = false
-                            berichtMessage = "Kurzbericht wurde gespeichert."
+                            berichtMessage = if (offlineSync.isOnline()) {
+                                "Kurzbericht wurde gespeichert."
+                            } else {
+                                "Kurzbericht lokal gespeichert und wird später synchronisiert."
+                            }
                         },
-                    ) {
-                        val base = ServerConfigStore(context).currentServerBaseUrl()
-                        val active = currentSession()
-                        withContext(Dispatchers.IO) {
-                            FeuerwehrApiClient.instance.saveBericht(
-                                base, active.sessionCookie, active.unitId, alarmId, bericht,
-                            ).getOrThrow()
-                        }
-                    }
+                    )
                 },
                 onDeletePhoto = { photoId ->
-                    runAction {
-                        val base = ServerConfigStore(context).currentServerBaseUrl()
-                        val active = currentSession()
-                        withContext(Dispatchers.IO) {
-                            FeuerwehrApiClient.instance.deletePhoto(
-                                base, active.sessionCookie, active.unitId, alarmId, photoId,
-                            ).getOrThrow()
-                        }
-                    }
+                    queueMutation(type = IncidentMutationApplier.TYPE_PHOTO_DELETE, photoId = photoId)
                 },
             )
         }

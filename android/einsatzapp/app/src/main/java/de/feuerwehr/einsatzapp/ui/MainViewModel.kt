@@ -212,6 +212,7 @@ class MainViewModel(
             if (response.success) {
                 _alarms.value = response.alarms
                 _alarmsReady.value = true
+                de.feuerwehr.einsatzapp.data.OfflineSyncManager.get(appContext).rememberAlarms(response.alarms)
             } else if (showBusy) {
                 _statusMessage.value = response.message ?: "Einsätze nicht verfügbar"
             }
@@ -232,8 +233,14 @@ class MainViewModel(
                     sessionStore.clear()
                     _statusMessage.value = "Sitzung abgelaufen — bitte erneut anmelden"
                 }
-            } else if (showBusy) {
-                _statusMessage.value = error.message
+            } else {
+                val cached = de.feuerwehr.einsatzapp.data.OfflineSyncManager.get(appContext).cachedAlarms()
+                if (cached.isNotEmpty()) {
+                    _alarms.value = cached
+                    _alarmsReady.value = true
+                } else if (showBusy) {
+                    _statusMessage.value = error.message
+                }
             }
         }
         if (showBusy) {

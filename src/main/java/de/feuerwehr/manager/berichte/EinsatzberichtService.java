@@ -859,7 +859,8 @@ public class EinsatzberichtService {
             applyCreator(report, actor);
             IncidentReport saved = incidentReportRepository.save(report);
             saveCrewAssignments(saved, form, unitId);
-            einsatzAppIncidentService.syncReportCrewToApp(unitId, saved);
+            repairIncidentPersonnelLinks(unitId, saved.getId());
+            einsatzAppIncidentService.syncReportCrewToApp(unitId, saved, true);
             saveDeployedEquipment(saved, form, unitId);
             syncPaAtemschutzRecords(saved, form, actor);
             syncCsaAtemschutzRecords(saved, form, actor);
@@ -1045,7 +1046,8 @@ public class EinsatzberichtService {
         }
         IncidentReport saved = incidentReportRepository.save(report);
         saveCrewAssignments(saved, form, unitId);
-        einsatzAppIncidentService.syncReportCrewToApp(unitId, saved);
+        repairIncidentPersonnelLinks(unitId, saved.getId());
+        einsatzAppIncidentService.syncReportCrewToApp(unitId, saved, true);
         saveDeployedEquipment(saved, form, unitId);
         syncPaAtemschutzRecords(saved, form, actor);
         syncCsaAtemschutzRecords(saved, form, actor);
@@ -1430,11 +1432,18 @@ public class EinsatzberichtService {
                 row.setIncidentReportVehicle(reportVehicle);
                 if (IncidentPersonnelRefs.isUcrRef(personRefId)) {
                     long ucrId = IncidentPersonnelRefs.ucrFromRef(personRefId);
-                    row.setPerson(null);
+                    Optional<Person> resolved = resolvePersonForDiveraUcr(unitId, ucrId, testModeService.isEnabled());
                     row.setDiveraUcrId(String.valueOf(ucrId));
-                    row.setDisplayName(existingUcrNames.getOrDefault(
-                            ucrId, IncidentPersonnelRefs.displayNameForUcr(ucrId)));
                     row.setSource(IncidentPersonnelSource.DIVERA);
+                    if (resolved.isPresent()) {
+                        Person person = resolved.get();
+                        row.setPerson(person);
+                        row.setDisplayName(person.anwesenheitDisplayName());
+                    } else {
+                        row.setPerson(null);
+                        row.setDisplayName(existingUcrNames.getOrDefault(
+                                ucrId, IncidentPersonnelRefs.displayNameForUcr(ucrId)));
+                    }
                 } else {
                     Person person = resolvePersonForReport(personRefId, unitId);
                     row.setPerson(person);

@@ -32,6 +32,7 @@ class FeuerwehrEinsatzApp : Application() {
                 AppForegroundTracker.setInForeground(false)
             }
         })
+        de.feuerwehr.einsatzapp.data.OfflineSyncManager.get(this).start()
         appScope.launch {
             val prefs = PushPreferencesStore(this@FeuerwehrEinsatzApp).current()
             NotificationChannelHelper.syncChannels(this@FeuerwehrEinsatzApp, prefs)
@@ -39,6 +40,7 @@ class FeuerwehrEinsatzApp : Application() {
                 TokenRefreshWorker.schedule(this@FeuerwehrEinsatzApp)
                 LocationTrackingController.startIfPossible(this@FeuerwehrEinsatzApp)
                 de.feuerwehr.einsatzapp.fcm.DeviceRegistrationHelper.ensureRegistered(this@FeuerwehrEinsatzApp)
+                de.feuerwehr.einsatzapp.data.OfflineSyncManager.get(this@FeuerwehrEinsatzApp).flush()
             }
         }
     }

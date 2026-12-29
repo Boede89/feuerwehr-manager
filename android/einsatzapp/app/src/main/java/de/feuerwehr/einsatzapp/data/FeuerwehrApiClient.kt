@@ -135,7 +135,7 @@ class FeuerwehrApiClient {
         alarmId: Long,
     ): Result<IncidentDetailResponse> = runCatching {
         val request = authorizedGet(
-            "${normalize(baseUrl)}/api/v1/einsatzapp/units/$unitId/alarms/$alarmId",
+            "${normalize(baseUrl)}/api/v1/einsatzapp/units/$unitId/alarms/$alarmId?_ts=${System.currentTimeMillis()}",
             sessionCookie,
         )
         http.newCall(request).execute().use { response ->
@@ -421,6 +421,7 @@ class FeuerwehrApiClient {
             .url(url)
             .header("Cookie", sessionCookie)
             .header("Accept", "application/json")
+            .header("Cache-Control", "no-cache")
             .get()
             .build()
 

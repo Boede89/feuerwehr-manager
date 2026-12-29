@@ -71,6 +71,22 @@ public class EinsatzAppPushService {
     }
 
     @Transactional
+    public void dispatchIncidentSync(long unitId, long alarmId) {
+        if (alarmId <= 0 || !moduleSettingsService.isEnabled(AppModule.EINSATZAPP, unitId) || !fcmPushClient.isAvailable()) {
+            return;
+        }
+        List<String> tokens = resolveTargetTokens(unitId, null, null);
+        if (tokens.isEmpty()) {
+            return;
+        }
+        FcmPushClient.FcmSendResult result =
+                fcmPushClient.sendAlarmNotification(tokens, "Einsatz aktualisiert", "Einsatzdaten wurden geändert", alarmId, "incident_sync");
+        if (!result.invalidTokens().isEmpty()) {
+            deviceTokenRepository.deleteByFcmTokenIn(result.invalidTokens());
+        }
+    }
+
+    @Transactional
     public void dispatchRueckmeldung(long unitId, long alarmId, Long senderUserId, String vehicleLabel, String text) {
         if (alarmId <= 0 || text == null || text.isBlank()) {
             return;

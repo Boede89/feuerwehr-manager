@@ -58,7 +58,10 @@ public class EinsatzAppIncidentRestController {
             return denied;
         }
         vehicleTestAlarmService.ensureRandomResponses(unitId, alarmId);
-        return ResponseEntity.ok(incidentService.load(unitId, alarmId, actor));
+        incidentService.pullDraftReportCrew(unitId, alarmId);
+        return ResponseEntity.ok()
+                .header("Cache-Control", "no-store, no-cache, must-revalidate")
+                .body(incidentService.load(unitId, alarmId, actor));
     }
 
     @PostMapping("/units/{unitId}/alarms/{alarmId}/crew")

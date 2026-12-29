@@ -25,6 +25,11 @@ class PushMessagingService : FirebaseMessagingService() {
             }
             return
         }
+        if (type == "incident_sync") {
+            val syncAlarmId = message.data["alarmId"]?.toLongOrNull() ?: 0L
+            de.feuerwehr.einsatzapp.data.IncidentSyncBus.publish(syncAlarmId)
+            return
+        }
         val sessionActive = runBlocking {
             val sessionStore = SessionStore(this@PushMessagingService)
             if (sessionStore.session.first() != null) {
