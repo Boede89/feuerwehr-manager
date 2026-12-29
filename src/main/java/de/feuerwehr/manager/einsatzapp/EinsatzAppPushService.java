@@ -208,7 +208,7 @@ public class EinsatzAppPushService {
 
     private List<String> resolveTargetTokens(long unitId, java.util.Set<Long> vehicleIds, Long excludeUserId) {
         List<String> tokens = new ArrayList<>();
-        for (EinsatzappDeviceToken row : deviceTokenRepository.findByUnitId(unitId)) {
+        for (EinsatzappDeviceToken row : deviceTokenRepository.findByUnitIdWithUserAndVehicle(unitId)) {
             if (row.getUser() == null || row.getFcmToken() == null || row.getFcmToken().isBlank()) {
                 continue;
             }

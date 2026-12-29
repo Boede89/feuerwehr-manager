@@ -15,6 +15,14 @@ public interface EinsatzappDeviceTokenRepository extends JpaRepository<Einsatzap
     @Query("""
             SELECT t FROM EinsatzappDeviceToken t
             JOIN FETCH t.user u
+            LEFT JOIN FETCH u.vehicle
+            WHERE t.unit.id = :unitId
+            """)
+    List<EinsatzappDeviceToken> findByUnitIdWithUserAndVehicle(@Param("unitId") long unitId);
+
+    @Query("""
+            SELECT t FROM EinsatzappDeviceToken t
+            JOIN FETCH t.user u
             WHERE t.unit.id = :unitId
             ORDER BY u.displayName ASC, u.username ASC, t.lastSeenAt DESC
             """)

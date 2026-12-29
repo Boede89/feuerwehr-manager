@@ -152,7 +152,8 @@ public class FcmPushClient {
 
         ObjectNode android = objectMapper.createObjectNode();
         android.put("priority", "HIGH");
-        android.put("ttl", "0s");
+        // Nicht 0s: sonst verwirft FCM den Alarm, sobald das Tablet kurz nicht erreichbar ist.
+        android.put("ttl", "300s");
 
         ObjectNode message = objectMapper.createObjectNode();
         message.put("token", deviceToken);

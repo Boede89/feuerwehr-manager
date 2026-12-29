@@ -38,6 +38,7 @@ class FeuerwehrEinsatzApp : Application() {
             if (CredentialStore(this@FeuerwehrEinsatzApp).load() != null) {
                 TokenRefreshWorker.schedule(this@FeuerwehrEinsatzApp)
                 LocationTrackingController.startIfPossible(this@FeuerwehrEinsatzApp)
+                de.feuerwehr.einsatzapp.fcm.DeviceRegistrationHelper.ensureRegistered(this@FeuerwehrEinsatzApp)
             }
         }
     }

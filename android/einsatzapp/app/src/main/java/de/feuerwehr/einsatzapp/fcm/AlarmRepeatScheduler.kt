@@ -89,6 +89,9 @@ object AlarmRepeatScheduler {
             isTest = false,
             scheduleRepeats = false,
         )
+        if (prefs.autoOpenOnAlarm) {
+            AlarmLaunchHelper.launchIncident(context, alarmId)
+        }
         trigger(context, alarmId, title, body, remaining - 1)
     }
 }

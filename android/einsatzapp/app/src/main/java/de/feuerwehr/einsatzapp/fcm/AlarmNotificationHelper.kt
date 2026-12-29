@@ -57,7 +57,8 @@ object AlarmNotificationHelper {
           putExtra(PushMessagingService.EXTRA_ALARM_ID, alarmId)
           flags = Intent.FLAG_ACTIVITY_NEW_TASK or
               Intent.FLAG_ACTIVITY_SINGLE_TOP or
-              Intent.FLAG_ACTIVITY_CLEAR_TOP
+              Intent.FLAG_ACTIVITY_CLEAR_TOP or
+              Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
       }
       val pending = PendingIntent.getActivity(
           context,

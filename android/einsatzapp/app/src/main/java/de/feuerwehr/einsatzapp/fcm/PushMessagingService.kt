@@ -4,6 +4,7 @@ import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import de.feuerwehr.einsatzapp.data.PushPreferencesStore
 import de.feuerwehr.einsatzapp.data.ServerConfigStore
+import de.feuerwehr.einsatzapp.data.SessionRefreshHelper
 import de.feuerwehr.einsatzapp.data.SessionStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -25,7 +26,14 @@ class PushMessagingService : FirebaseMessagingService() {
             return
         }
         val sessionActive = runBlocking {
-            SessionStore(this@PushMessagingService).session.first() != null
+            val sessionStore = SessionStore(this@PushMessagingService)
+            if (sessionStore.session.first() != null) {
+                true
+            } else if (de.feuerwehr.einsatzapp.data.CredentialStore(this@PushMessagingService).load() != null) {
+                SessionRefreshHelper.silentReLogin(this@PushMessagingService)
+            } else {
+                false
+            }
         }
         if (!sessionActive) {
             return

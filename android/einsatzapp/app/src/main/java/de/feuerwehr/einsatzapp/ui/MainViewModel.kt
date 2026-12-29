@@ -76,6 +76,7 @@ class MainViewModel(
                 if (sessionStore.session.first() == null) return@withLock
                 _isBusy.value = true
                 ensureSessionOrReLogin()
+                registerDeviceIfPossible()
                 refreshAlarmsLocked(retryOnExpired = true)
                 _isBusy.value = false
             }
@@ -239,6 +240,14 @@ class MainViewModel(
         ForceLogout.run(appContext)
         _alarms.value = emptyList()
         _statusMessage.value = message ?: "Dieses Gerät wurde abgemeldet."
+    }
+
+    private suspend fun registerDeviceIfPossible() {
+        val credentials = credentialStore.load() ?: return
+        if (sessionStore.session.first() == null) return
+        withContext(Dispatchers.IO) {
+            DeviceRegistrar.registerIfPossible(sessionStore, serverConfigStore, credentials.deviceName)
+        }
     }
 
     private suspend fun trySilentReLogin(): Boolean {
