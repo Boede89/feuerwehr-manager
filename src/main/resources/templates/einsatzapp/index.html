@@ -19,7 +19,7 @@
         <dd>
           <strong th:if="${appRelease != null and appRelease.available}"
                   th:text="${appRelease.versionName}">0.1.10</strong>
-          <span th:unless="${appRelease != null and appRelease.available}">Noch keine APK hochgeladen</span>
+          <span th:unless="${appRelease != null and appRelease.available}">Noch keine APK vorhanden</span>
         </dd>
         <dt>Versionscode</dt>
         <dd th:text="${appRelease != null and appRelease.available ? appRelease.versionCode : '—'}">—</dd>
@@ -27,12 +27,14 @@
         <dd th:if="${appRelease != null and appRelease.available and appRelease.uploadedAt != null}"
             th:text="${#temporals.format(appRelease.uploadedAt.atZone(T(java.time.ZoneId).of('Europe/Berlin')), 'dd.MM.yyyy HH:mm')}">—</dd>
       </dl>
-      <p class="hint" th:if="${appRelease != null and appRelease.available}">
-        Die Tablets können diese APK hier herunterladen. In der App erscheint ein Update-Hinweis, sobald eine neuere Version auf dem Server liegt.
+      <p class="hint">
+        Die APK kommt mit dem Server aus dem GitHub-Repository. Nach einem Server-Update liegt hier automatisch die neue Version.
+        Die Tablets können sie herunterladen. In der App erscheint ein Update-Hinweis, sobald eine neuere Version bereitsteht.
       </p>
       <a class="btn btn--primary" th:if="${appRelease != null and appRelease.available}"
          th:href="@{/einsatzapp/apk(unit=${unitId})}">APK herunterladen</a>
-      <form method="post" th:action="@{/einsatzapp/apk}" enctype="multipart/form-data" class="form-grid" style="margin-top: 1rem;">
+      <p class="hint" style="margin-top: 1rem;">Optional kann hier zusätzlich eine APK hochgeladen werden.</p>
+      <form method="post" th:action="@{/einsatzapp/apk}" enctype="multipart/form-data" class="form-grid" style="margin-top: 0.5rem;">
         <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
         <input type="hidden" name="unit" th:value="${unitId}"/>
         <div class="form-group">

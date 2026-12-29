@@ -69,6 +69,7 @@ feuerwehr:
     poll-enabled: ${FEUERWEHR_DIVERA_POLL_ENABLED:false}
     poll-interval-ms: 120000
   einsatzapp:
+    bundled-release-dir: ${FEUERWEHR_EINSATZAPP_BUNDLED_RELEASE_DIR:releases/einsatzapp}
     # Fallback-Push wenn DIVERA keinen Webhook liefert (DIVERA-API alle 30 s abfragen)
     alarm-poll-enabled: ${FEUERWEHR_EINSATZAPP_ALARM_POLL_ENABLED:true}
     alarm-poll-interval-ms: ${FEUERWEHR_EINSATZAPP_ALARM_POLL_INTERVAL_MS:30000}

@@ -58,6 +58,7 @@ services:
       # DSGVO: 2FA-Secrets verschlüsselt — in Produktion via .env setzen (siehe .env.example)
       FEUERWEHR_TOTP_ENCRYPTION_KEY: ${FEUERWEHR_TOTP_ENCRYPTION_KEY:-}
       FEUERWEHR_DATA_DIR: /data
+      FEUERWEHR_EINSATZAPP_BUNDLED_RELEASE_DIR: /app/einsatzapp-release
       FEUERWEHR_SESSION_COOKIE_SECURE: ${FEUERWEHR_SESSION_COOKIE_SECURE:-true}
       FEUERWEHR_FCM_ENABLED: ${FEUERWEHR_FCM_ENABLED:-false}
       FEUERWEHR_FCM_SERVICE_ACCOUNT_PATH: ${FEUERWEHR_FCM_SERVICE_ACCOUNT_PATH:-/data/fcm-service-account.json}

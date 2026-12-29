@@ -10,5 +10,6 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=build /build/target/feuerwehr-manager-*.jar /app/app.jar
+COPY releases/einsatzapp /app/einsatzapp-release
 EXPOSE 8080
 ENTRYPOINT ["java", "-jar", "/app/app.jar"]
