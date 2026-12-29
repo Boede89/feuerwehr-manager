@@ -677,7 +677,7 @@ private fun FahrzeugePane(detail: IncidentDetailResponse) {
             ) {
                 IncidentMap(detail, Modifier.fillMaxSize())
             }
-            Text("Karte zeigt die Einsatzstelle. Fahrzeuge erscheinen, sobald sie im Ausschnitt sind.", color = FeuerwehrTextMuted, fontSize = 12.sp)
+            Text("Karte zeigt die Einsatzstelle und die aktuellen Fahrzeugpositionen.", color = FeuerwehrTextMuted, fontSize = 12.sp)
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Fahrzeuge", fontWeight = FontWeight.SemiBold, fontSize = 22.sp)
@@ -812,13 +812,9 @@ private fun IncidentMap(detail: IncidentDetailResponse, modifier: Modifier) {
             scene.icon = flameMarkerIcon(map.context)
             scene.setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
             map.overlays.add(scene)
-            val bounds = map.boundingBox
             detail.vehicleStatuses.forEach { vehicle ->
                 val vLat = vehicle.lat ?: return@forEach
                 val vLng = vehicle.lng ?: return@forEach
-                if (bounds != null && !bounds.contains(vLat, vLng)) {
-                    return@forEach
-                }
                 val marker = Marker(map)
                 marker.position = GeoPoint(vLat, vLng)
                 marker.title = vehicle.name

@@ -23,6 +23,7 @@ import de.feuerwehr.manager.divera.UnitDiveraStatusId;
 import de.feuerwehr.manager.personal.Person;
 import de.feuerwehr.manager.personal.PersonRepository;
 import de.feuerwehr.manager.security.AppUserDetails;
+import de.feuerwehr.manager.settings.TestModeDataMerge;
 import de.feuerwehr.manager.settings.TestModeService;
 import de.feuerwehr.manager.technik.Vehicle;
 import de.feuerwehr.manager.technik.VehicleRepository;
@@ -42,6 +43,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -147,7 +149,7 @@ public class EinsatzAppIncidentService {
         }
         DiveraAlarmDetails details = diveraService.findAlarmDetailsById(unitId, alarmId).orElse(null);
         boolean testData = testModeService.isEnabled();
-        List<Person> persons = personRepository.findActiveByUnitId(unitId, testData);
+        List<Person> persons = activePersons(unitId, testData);
         Map<Long, Person> personById = new HashMap<>();
         Map<String, Person> personByUcr = new HashMap<>();
         for (Person person : persons) {
@@ -167,7 +169,7 @@ public class EinsatzAppIncidentService {
         }
         Map<Long, Long> vehicleByPerson = new HashMap<>();
         for (EinsatzappAlarmCrew crew : crewRepository.findByUnitIdAndAlarmId(unitId, alarmId)) {
-            vehicleByPerson.put(crew.getPersonId(), crew.getVehicleId());
+            vehicleByPerson.put(crew.getPersonId(), visibleVehicleId(crew.getVehicleId(), vehicles));
         }
 
         List<PersonHit> responses = new ArrayList<>();
@@ -418,6 +420,9 @@ public class EinsatzAppIncidentService {
         }
         Vehicle vehicle = matchVehicle(actor, activeVehicles(unitId, testModeService.isEnabled()));
         if (vehicle == null) {
+            vehicle = linkedVehicle(actor, unitId);
+        }
+        if (vehicle == null) {
             return;
         }
         EinsatzappVehiclePosition row = positionRepository
@@ -546,7 +551,7 @@ public class EinsatzAppIncidentService {
         Instant now = Instant.now();
         List<VehicleStatus> rows = new ArrayList<>();
         for (Vehicle vehicle : vehicles) {
-            EinsatzappVehiclePosition position = positions.get(vehicle.getId());
+            EinsatzappVehiclePosition position = positionFor(positions, vehicle);
             if (position == null || position.getUpdatedAt() == null) {
                 rows.add(new VehicleStatus(vehicle.getId(), vehicle.getName(), "kein Standort", "noch keine Position", null, null, null));
                 continue;
@@ -592,10 +597,31 @@ public class EinsatzAppIncidentService {
         }
     }
 
+    private List<Person> activePersons(long unitId, boolean testData) {
+        if (!testData) {
+            return personRepository.findActiveByUnitId(unitId, false);
+        }
+        return TestModeDataMerge.mergeByProductionSource(
+                personRepository.findActiveByUnitId(unitId, false),
+                personRepository.findActiveByUnitId(unitId, true),
+                Person::getProductionSourceId,
+                Person::getId,
+                Comparator.comparing(Person::getLastName).thenComparing(Person::getFirstName));
+    }
+
     private List<Vehicle> activeVehicles(long unitId, boolean testData) {
-        return vehicleRepository.findByUnitIdAndTestDataOrderBySortOrderAscNameAsc(unitId, testData).stream()
-                .filter(Vehicle::isActive)
-                .toList();
+        List<Vehicle> vehicles;
+        if (!testData) {
+            vehicles = vehicleRepository.findByUnitIdAndTestDataOrderBySortOrderAscNameAsc(unitId, false);
+        } else {
+            vehicles = TestModeDataMerge.mergeByProductionSource(
+                    vehicleRepository.findByUnitIdAndTestDataOrderBySortOrderAscNameAsc(unitId, false),
+                    vehicleRepository.findByUnitIdAndTestDataOrderBySortOrderAscNameAsc(unitId, true),
+                    Vehicle::getProductionSourceId,
+                    Vehicle::getId,
+                    Comparator.comparing(Vehicle::getSortOrder).thenComparing(Vehicle::getName));
+        }
+        return vehicles.stream().filter(Vehicle::isActive).toList();
     }
 
     private Vehicle matchVehicle(AppUserDetails actor, List<Vehicle> vehicles) {
@@ -610,6 +636,9 @@ public class EinsatzAppIncidentService {
                     if (vehicle.getId() != null && vehicle.getId() == linkedId) {
                         return vehicle;
                     }
+                    if (vehicle.getProductionSourceId() != null && vehicle.getProductionSourceId() == linkedId) {
+                        return vehicle;
+                    }
                 }
             }
         }
@@ -622,6 +651,41 @@ public class EinsatzAppIncidentService {
             }
         }
         return null;
+    }
+
+    private Vehicle linkedVehicle(AppUserDetails actor, long unitId) {
+        if (actor == null || actor.getUserId() == null) {
+            return null;
+        }
+        User account = userRepository.findByIdWithUnitAndVehicle(actor.getUserId()).orElse(null);
+        if (account == null || account.getVehicle() == null || !account.getVehicle().isActive()) {
+            return null;
+        }
+        if (account.getVehicle().getUnit() == null || account.getVehicle().getUnit().getId() != unitId) {
+            return null;
+        }
+        return account.getVehicle();
+    }
+
+    private EinsatzappVehiclePosition positionFor(
+            Map<Long, EinsatzappVehiclePosition> positions, Vehicle vehicle) {
+        EinsatzappVehiclePosition position = positions.get(vehicle.getId());
+        if (position == null && vehicle.getProductionSourceId() != null) {
+            position = positions.get(vehicle.getProductionSourceId());
+        }
+        return position;
+    }
+
+    private long visibleVehicleId(long storedId, List<Vehicle> vehicles) {
+        for (Vehicle vehicle : vehicles) {
+            if (vehicle.getId() != null && vehicle.getId() == storedId) {
+                return storedId;
+            }
+            if (vehicle.getProductionSourceId() != null && vehicle.getProductionSourceId() == storedId) {
+                return vehicle.getId();
+            }
+        }
+        return storedId;
     }
 
     private String vehicleLabelFor(AppUserDetails actor, long unitId) {
