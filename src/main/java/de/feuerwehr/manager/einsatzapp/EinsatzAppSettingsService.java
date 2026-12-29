@@ -88,9 +88,11 @@ public class EinsatzAppSettingsService {
         List<EinsatzappRegisteredUserRow> rows = new ArrayList<>();
         for (AggregatedUserDevices agg : byUser.values()) {
             User user = agg.user();
-            boolean revoked = revocationRepository.existsByUserIdAndUnitId(user.getId(), unitId);
-            boolean pushEligible = !revoked
-                    && userPermissionService.hasPermission(AppUserDetails.from(user), unitId, "einsatzapp.read");
+            if (revocationRepository.existsByUserIdAndUnitId(user.getId(), unitId)) {
+                continue;
+            }
+            boolean pushEligible =
+                    userPermissionService.hasPermission(AppUserDetails.from(user), unitId, "einsatzapp.read");
             rows.add(new EinsatzappRegisteredUserRow(
                     user.getId(),
                     user.getUsername(),
@@ -100,23 +102,7 @@ public class EinsatzAppSettingsService {
                     agg.firstRegisteredAt(),
                     agg.lastSeenAt(),
                     pushEligible,
-                    revoked));
-        }
-        for (EinsatzappUserRevocation revocation : revocationRepository.findByUnitIdWithUser(unitId)) {
-            User user = revocation.getUser();
-            if (user == null || user.getAnonymizedAt() != null || byUser.containsKey(user.getId())) {
-                continue;
-            }
-            rows.add(new EinsatzappRegisteredUserRow(
-                    user.getId(),
-                    user.getUsername(),
-                    user.getDisplayName(),
-                    0,
-                    "Abgemeldet",
-                    null,
-                    revocation.getRevokedAt(),
-                    false,
-                    true));
+                    false));
         }
         rows.sort((a, b) -> {
             int byName = a.displayName().compareToIgnoreCase(b.displayName());
@@ -125,6 +111,28 @@ public class EinsatzAppSettingsService {
             }
             return a.username().compareToIgnoreCase(b.username());
         });
+        return rows;
+    }
+
+    @Transactional(readOnly = true)
+    public List<EinsatzappRegisteredUserRow> listRevokedUsers(long unitId) {
+        List<EinsatzappRegisteredUserRow> rows = new ArrayList<>();
+        for (EinsatzappUserRevocation revocation : revocationRepository.findByUnitIdWithUser(unitId)) {
+            User user = revocation.getUser();
+            if (user == null || user.getAnonymizedAt() != null) {
+                continue;
+            }
+            rows.add(new EinsatzappRegisteredUserRow(
+                    user.getId(),
+                    user.getUsername(),
+                    user.getDisplayName(),
+                    0,
+                    null,
+                    null,
+                    revocation.getRevokedAt(),
+                    false,
+                    true));
+        }
         return rows;
     }
 

@@ -63,6 +63,7 @@ public class EinsatzAppController {
             model.addAttribute("fcmConfigured", einsatzAppSettingsService.isFcmConfigured());
             model.addAttribute("deviceCount", einsatzAppSettingsService.countDevices(unit.getId()));
             model.addAttribute("registeredUsers", einsatzAppSettingsService.listRegisteredUsers(unit.getId()));
+            model.addAttribute("revokedUsers", einsatzAppSettingsService.listRevokedUsers(unit.getId()));
             List<EinsatzappPushLog> recentPushLog = einsatzAppSettingsService.recentPushLog(unit.getId());
             model.addAttribute("recentPushLog", recentPushLog);
             model.addAttribute("vehicleTestTargets", vehicleTestAlarmService.listTargetVehicles(unit.getId()));

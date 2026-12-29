@@ -210,7 +210,7 @@
       <p class="hint" style="padding: 0 1rem 0.75rem;">
         Benutzer mit installierter Einsatz-App, die sich mindestens einmal angemeldet und das Gerät registriert haben.
         <strong>Push</strong> = Berechtigung „Einsatz-App“ (Lesen) für diese Einheit.
-        Mit <strong>Abmelden</strong> wird das Tablet abgemeldet, zum Beispiel bei Diebstahl. Danach kommen keine Einsatzdaten und keine Push-Nachrichten mehr an.
+        Mit <strong>Abmelden</strong> wird das Tablet abgemeldet, zum Beispiel bei Diebstahl. Danach kommen keine Einsatzdaten und keine Push-Nachrichten mehr an, und der Benutzer verschwindet aus dieser Tabelle.
       </p>
       <div class="table-wrapper" th:if="${!#lists.isEmpty(registeredUsers)}">
         <table class="table">
@@ -240,11 +240,11 @@
             <td class="text-muted text-sm"
                 th:text="${row.lastSeenAt != null ? #temporals.format(row.lastSeenAt.atZone(T(java.time.ZoneId).of('Europe/Berlin')), 'dd.MM.yyyy HH:mm') : '—'}">—</td>
             <td>
-              <span class="badge" th:classappend="${row.revoked} ? ' inactive' : (${row.pushEligible} ? ' active' : ' inactive')"
-                    th:text="${row.revoked} ? 'Abgemeldet' : (${row.pushEligible} ? 'Ja' : 'Nein')">Ja</span>
+              <span class="badge" th:classappend="${row.pushEligible} ? ' active' : ' inactive'"
+                    th:text="${row.pushEligible} ? 'Ja' : 'Nein'">Ja</span>
             </td>
             <td>
-              <form th:if="${!row.revoked}" method="post"
+              <form method="post"
                     th:action="@{/einsatzapp/users/{id}/revoke(id=${row.userId})}"
                     data-confirm
                     data-confirm-title="App-Benutzer abmelden?"
@@ -255,8 +255,43 @@
                 <input type="hidden" name="unit" th:value="${unitId}"/>
                 <button type="submit" class="btn btn--danger btn--sm">Abmelden</button>
               </form>
-              <form th:if="${row.revoked}" method="post"
-                    th:action="@{/einsatzapp/users/{id}/allow(id=${row.userId})}">
+            </td>
+          </tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="table-empty" th:if="${#lists.isEmpty(registeredUsers)}">
+        Noch keine App-Anmeldungen für diese Einheit registriert.
+      </p>
+    </div>
+  </div>
+
+  <div class="card mt-md" th:if="${revokedUsers != null and !#lists.isEmpty(revokedUsers)}">
+    <div class="card__header">Abgemeldete App-Benutzer</div>
+    <div class="card__body card__body--flush">
+      <p class="hint" style="padding: 0 1rem 0.75rem;">
+        Diese Benutzer sind gesperrt und erscheinen nicht mehr bei den angemeldeten App-Nutzern.
+        Mit <strong>Wieder zulassen</strong> darf sich ein Ersatztablet erneut anmelden.
+      </p>
+      <div class="table-wrapper">
+        <table class="table">
+          <thead>
+          <tr>
+            <th>Benutzer</th>
+            <th>Abgemeldet</th>
+            <th>Aktion</th>
+          </tr>
+          </thead>
+          <tbody>
+          <tr th:each="row : ${revokedUsers}">
+            <td>
+              <span th:text="${row.displayName}">Max Mustermann</span>
+              <span class="text-muted text-sm" th:text="'(' + ${row.username} + ')'">(max)</span>
+            </td>
+            <td class="text-muted text-sm"
+                th:text="${row.lastSeenAt != null ? #temporals.format(row.lastSeenAt.atZone(T(java.time.ZoneId).of('Europe/Berlin')), 'dd.MM.yyyy HH:mm') : '—'}">—</td>
+            <td>
+              <form method="post" th:action="@{/einsatzapp/users/{id}/allow(id=${row.userId})}">
                 <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
                 <input type="hidden" name="unit" th:value="${unitId}"/>
                 <button type="submit" class="btn btn--outline btn--sm">Wieder zulassen</button>
@@ -266,9 +301,6 @@
           </tbody>
         </table>
       </div>
-      <p class="table-empty" th:if="${#lists.isEmpty(registeredUsers)}">
-        Noch keine App-Anmeldungen für diese Einheit registriert.
-      </p>
     </div>
   </div>
 
