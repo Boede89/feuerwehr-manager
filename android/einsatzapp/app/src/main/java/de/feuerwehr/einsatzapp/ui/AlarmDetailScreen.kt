@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -293,13 +294,14 @@ fun AlarmDetailScreen(
                                     val selectedAlarm = alarm.id == alarmId
                                     DropdownMenuItem(
                                         text = {
-                                            Column {
+                                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                                 Text(
                                                     alarm.title ?: "Einsatz",
+                                                    fontSize = 22.sp,
                                                     fontWeight = if (selectedAlarm) FontWeight.Bold else FontWeight.SemiBold,
                                                 )
                                                 if (!alarm.address.isNullOrBlank()) {
-                                                    Text(alarm.address, color = FeuerwehrTextMuted, fontSize = 13.sp)
+                                                    Text(alarm.address, color = FeuerwehrTextMuted, fontSize = 18.sp)
                                                 }
                                             }
                                         },
@@ -312,6 +314,7 @@ fun AlarmDetailScreen(
                                         modifier = Modifier.background(
                                             if (selectedAlarm) Color(0xFFFEE2E2) else Color.Transparent,
                                         ),
+                                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
                                     )
                                 }
                             }
