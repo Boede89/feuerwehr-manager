@@ -763,6 +763,16 @@ private fun PersonalPane(
         CrewRoleDialog(
             person = selectedMenuPerson,
             selectedVehicleId = selectedVehicleId,
+            vehicleHasOtherEf = detail.responses.any {
+                it.vehicleId == selectedMenuPerson.vehicleId &&
+                    it.vehicleRole == "EINHEITSFUEHRER" &&
+                    it.personId != selectedMenuPerson.personId
+            },
+            vehicleHasOtherMa = detail.responses.any {
+                it.vehicleId == selectedMenuPerson.vehicleId &&
+                    it.vehicleRole == "MASCHINIST" &&
+                    it.personId != selectedMenuPerson.personId
+            },
             onDismiss = { menuPerson = null },
             onSetRole = { role ->
                 menuPerson = null
@@ -838,6 +848,8 @@ private fun crewBadgeColor(badge: String): Color {
 private fun CrewRoleDialog(
     person: de.feuerwehr.einsatzapp.data.PersonHitDto,
     selectedVehicleId: Long,
+    vehicleHasOtherEf: Boolean,
+    vehicleHasOtherMa: Boolean,
     onDismiss: () -> Unit,
     onSetRole: (String?) -> Unit,
     onSetPa: (Boolean) -> Unit,
@@ -845,26 +857,45 @@ private fun CrewRoleDialog(
     onUnassign: () -> Unit,
 ) {
     val onVehicle = selectedVehicleId > 0
+    val currentRole = person.vehicleRole
     AppDialog(
         title = person.name,
         onDismissRequest = onDismiss,
         confirmLabel = "Schließen",
         onConfirm = onDismiss,
     ) {
-        if (onVehicle) {
+        if (onVehicle && currentRole == "EINHEITSFUEHRER") {
             Button(
-                onClick = { onSetRole(if (person.vehicleRole == "EINHEITSFUEHRER") null else "EINHEITSFUEHRER") },
+                onClick = { onSetRole(null) },
                 modifier = Modifier.fillMaxWidth().height(52.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = FeuerwehrRot),
             ) {
-                Text(if (person.vehicleRole == "EINHEITSFUEHRER") "Einheitsführer entfernen" else "Einheitsführer", fontSize = 18.sp)
+                Text("Einheitsführer entfernen", fontSize = 18.sp)
             }
+        } else if (onVehicle && currentRole.isNullOrBlank() && !vehicleHasOtherEf) {
             Button(
-                onClick = { onSetRole(if (person.vehicleRole == "MASCHINIST") null else "MASCHINIST") },
+                onClick = { onSetRole("EINHEITSFUEHRER") },
                 modifier = Modifier.fillMaxWidth().height(52.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = FeuerwehrRot),
             ) {
-                Text(if (person.vehicleRole == "MASCHINIST") "Maschinist entfernen" else "Maschinist", fontSize = 18.sp)
+                Text("Einheitsführer", fontSize = 18.sp)
+            }
+        }
+        if (onVehicle && currentRole == "MASCHINIST") {
+            Button(
+                onClick = { onSetRole(null) },
+                modifier = Modifier.fillMaxWidth().height(52.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = FeuerwehrRot),
+            ) {
+                Text("Maschinist entfernen", fontSize = 18.sp)
+            }
+        } else if (onVehicle && currentRole.isNullOrBlank() && !vehicleHasOtherMa) {
+            Button(
+                onClick = { onSetRole("MASCHINIST") },
+                modifier = Modifier.fillMaxWidth().height(52.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = FeuerwehrRot),
+            ) {
+                Text("Maschinist", fontSize = 18.sp)
             }
         }
         Button(

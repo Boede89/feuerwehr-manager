@@ -400,11 +400,18 @@ public class EinsatzAppIncidentService {
         } catch (IllegalArgumentException e) {
             throw new IllegalArgumentException("Unbekannte Fahrzeugrolle");
         }
+        if (row.getVehicleRole() != null
+                && !row.getVehicleRole().isBlank()
+                && !parsed.name().equals(row.getVehicleRole())) {
+            throw new IllegalArgumentException("Diese Person hat bereits eine Fahrzeugrolle");
+        }
         for (EinsatzappAlarmCrew other : crewRepository.findByUnitIdAndAlarmIdAndVehicleId(
                 unitId, alarmId, row.getVehicleId())) {
             if (parsed.name().equals(other.getVehicleRole()) && other.getPersonId() != personId) {
-                other.setVehicleRole(null);
-                crewRepository.save(other);
+                throw new IllegalArgumentException(
+                        parsed == IncidentVehicleCrewRole.EINHEITSFUEHRER
+                                ? "Auf diesem Fahrzeug gibt es bereits einen Einheitsführer"
+                                : "Auf diesem Fahrzeug gibt es bereits einen Maschinisten");
             }
         }
         row.setVehicleRole(parsed.name());
