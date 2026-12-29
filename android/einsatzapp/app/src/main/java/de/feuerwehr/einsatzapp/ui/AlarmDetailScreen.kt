@@ -30,10 +30,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -44,6 +48,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -766,6 +771,10 @@ private fun BerichtPane(
             onValueChange = onTextChange,
             modifier = Modifier.fillMaxWidth().height(180.dp),
         )
+        KurzberichtSpeechControls(
+            text = text,
+            onTextChange = onTextChange,
+        )
         Button(onClick = onSave, colors = ButtonDefaults.buttonColors(containerColor = FeuerwehrRot)) {
             Text("Kurzbericht speichern")
         }
@@ -782,6 +791,96 @@ private fun BerichtPane(
                 Text(photo.name ?: "Bild", modifier = Modifier.weight(1f))
                 Text("Entfernen", color = FeuerwehrRot, modifier = Modifier.clickable { onDeletePhoto(photo.id) })
             }
+        }
+    }
+}
+
+@Composable
+private fun KurzberichtSpeechControls(
+    text: String,
+    onTextChange: (String) -> Unit,
+) {
+    val context = LocalContext.current
+    var listening by remember { mutableStateOf(false) }
+    var speechMessage by remember { mutableStateOf<String?>(null) }
+    var baseText by remember { mutableStateOf(text) }
+    val latestText by rememberUpdatedState(text)
+    val latestOnTextChange by rememberUpdatedState(onTextChange)
+    val dictation = remember {
+        SpeechDictation(
+            context = context,
+            onPartial = { spoken ->
+                latestOnTextChange(appendSpokenText(baseText, spoken))
+            },
+            onFinal = { spoken ->
+                val next = appendSpokenText(baseText, spoken)
+                baseText = next
+                latestOnTextChange(next)
+                speechMessage = "Spracheingabe übernommen. Bitte Kurzbericht speichern."
+            },
+            onError = { message ->
+                latestOnTextChange(baseText)
+                speechMessage = message
+            },
+            onListening = { active -> listening = active },
+        )
+    }
+    DisposableEffect(Unit) {
+        onDispose { dictation.destroy() }
+    }
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            baseText = latestText
+            speechMessage = "Bitte jetzt sprechen."
+            dictation.start()
+        } else {
+            speechMessage = "Ohne Mikrofonzugriff ist keine Spracheingabe möglich."
+        }
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(
+            onClick = {
+                if (listening) {
+                    dictation.stop()
+                    return@Button
+                }
+                val granted = ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.RECORD_AUDIO,
+                ) == PackageManager.PERMISSION_GRANTED
+                if (granted) {
+                    baseText = latestText
+                    speechMessage = "Bitte jetzt sprechen."
+                    dictation.start()
+                } else {
+                    permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                }
+            },
+            modifier = Modifier.fillMaxWidth().height(52.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = if (listening) FeuerwehrRotDunkel else FeuerwehrRot,
+            ),
+        ) {
+            Icon(
+                imageVector = if (listening) Icons.Default.Stop else Icons.Default.Mic,
+                contentDescription = null,
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                if (listening) "Aufnahme stoppen" else "Text per Sprache eingeben",
+                fontSize = 18.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+        if (!speechMessage.isNullOrBlank()) {
+            Text(
+                speechMessage ?: "",
+                color = if (listening) FeuerwehrRot else FeuerwehrTextMuted,
+                fontSize = 16.sp,
+            )
         }
     }
 }
