@@ -151,9 +151,13 @@ public class EinsatzAppIncidentService {
         boolean testData = testModeService.isEnabled();
         List<Person> persons = activePersons(unitId, testData);
         Map<Long, Person> personById = new HashMap<>();
+        Map<Long, Person> personByProductionSource = new HashMap<>();
         Map<String, Person> personByUcr = new HashMap<>();
         for (Person person : persons) {
             personById.put(person.getId(), person);
+            if (person.getProductionSourceId() != null) {
+                personByProductionSource.put(person.getProductionSourceId(), person);
+            }
             if (person.getDiveraUcrId() != null && !person.getDiveraUcrId().isBlank()) {
                 personByUcr.put(person.getDiveraUcrId().trim(), person);
             }
@@ -175,7 +179,7 @@ public class EinsatzAppIncidentService {
         List<PersonHit> responses = new ArrayList<>();
         if (details != null && details.answeredHits() != null) {
             for (DiveraPersonnelHit hit : details.answeredHits()) {
-                Person person = resolveHitPerson(hit, personByUcr, personById);
+                Person person = resolveHitPerson(hit, personByUcr, personById, personByProductionSource);
                 if (person == null) {
                     continue;
                 }
@@ -763,7 +767,10 @@ public class EinsatzAppIncidentService {
     }
 
     private static Person resolveHitPerson(
-            DiveraPersonnelHit hit, Map<String, Person> personByUcr, Map<Long, Person> personById) {
+            DiveraPersonnelHit hit,
+            Map<String, Person> personByUcr,
+            Map<Long, Person> personById,
+            Map<Long, Person> personByProductionSource) {
         if (hit == null || hit.ucrId() == null) {
             return null;
         }
@@ -772,7 +779,14 @@ public class EinsatzAppIncidentService {
             return person;
         }
         Long syntheticId = VehicleTestPersonnelIds.personIdFromSyntheticUcr(hit.ucrId());
-        return syntheticId != null ? personById.get(syntheticId) : null;
+        if (syntheticId == null) {
+            return null;
+        }
+        person = personById.get(syntheticId);
+        if (person != null) {
+            return person;
+        }
+        return personByProductionSource.get(syntheticId);
     }
 
     private static String tabletName(Person person) {

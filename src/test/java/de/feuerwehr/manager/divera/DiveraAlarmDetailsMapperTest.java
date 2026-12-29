@@ -140,4 +140,28 @@ class DiveraAlarmDetailsMapperTest {
         assertThat(DiveraAlarmDetailsMapper.hasPersonnelResponses(details)).isTrue();
         assertThat(details.answeredUcrIds()).containsExactly(230073L);
     }
+
+    @Test
+    void fromWebhookJson_readsSyntheticVehicleTestPersonnelIds() throws Exception {
+        String json =
+                """
+                {
+                  "data": {
+                    "id": 8100000001,
+                    "title": "B3 Flächenbrand",
+                    "ucr_answered": {
+                      "1": {
+                        "9000000042": { "ts": 1780784431, "note": "" }
+                      }
+                    }
+                  }
+                }
+                """;
+
+        var details = DiveraAlarmDetailsMapper.fromWebhookJson(objectMapper.readTree(json)).orElseThrow();
+
+        assertThat(DiveraAlarmDetailsMapper.hasPersonnelResponses(details)).isTrue();
+        assertThat(details.answeredHits()).extracting(DiveraAlarmDetailsMapper.DiveraPersonnelHit::ucrId)
+                .containsExactly("9000000042");
+    }
 }

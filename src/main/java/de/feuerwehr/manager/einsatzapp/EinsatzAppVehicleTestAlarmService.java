@@ -15,6 +15,7 @@ import de.feuerwehr.manager.personal.Person;
 import de.feuerwehr.manager.personal.PersonRepository;
 import de.feuerwehr.manager.security.AccessControlService;
 import de.feuerwehr.manager.security.AppUserDetails;
+import de.feuerwehr.manager.settings.TestModeDataMerge;
 import de.feuerwehr.manager.settings.TestModeService;
 import de.feuerwehr.manager.unit.Unit;
 import de.feuerwehr.manager.unit.UnitRepository;
@@ -23,6 +24,7 @@ import de.feuerwehr.manager.user.UserRepository;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -37,7 +39,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class EinsatzAppVehicleTestAlarmService {
 
-    private static final long ALARM_ID_BASE = 8_100_000_000L;
+    public static final long ALARM_ID_BASE = 8_100_000_000L;
     private static final String[] RANDOM_TITLES = {
         "B1 Zimmerbrand",
         "B2 Dachstuhlbrand",
@@ -121,6 +123,23 @@ public class EinsatzAppVehicleTestAlarmService {
     @Transactional(readOnly = true)
     public Optional<DiveraAlarmDetails> findDetails(long unitId, long alarmId) {
         return repository.findByUnitIdAndAlarmId(unitId, alarmId).flatMap(this::toDetails);
+    }
+
+    @Transactional
+    public void ensureRandomResponses(long unitId, long alarmId) {
+        if (alarmId < ALARM_ID_BASE) {
+            return;
+        }
+        repository.findByUnitIdAndAlarmId(unitId, alarmId).ifPresent(alarm -> {
+            if (alarm.isClosed()) {
+                return;
+            }
+            if (hasPersonnelResponses(alarm)) {
+                return;
+            }
+            alarm.setRawJson(buildPayload(alarm, unitId));
+            repository.save(alarm);
+        });
     }
 
     @Transactional
@@ -279,7 +298,7 @@ public class EinsatzAppVehicleTestAlarmService {
 
     private ObjectNode buildResponses(long unitId, long timestamp) {
         ObjectNode answered = objectMapper.createObjectNode();
-        List<Person> persons = new ArrayList<>(personRepository.findActiveByUnitId(unitId, testModeService.isEnabled()));
+        List<Person> persons = new ArrayList<>(personsForResponses(unitId));
         if (persons.isEmpty()) {
             return answered;
         }
@@ -302,6 +321,24 @@ public class EinsatzAppVehicleTestAlarmService {
             entry.put("note", "");
         }
         return answered;
+    }
+
+    private List<Person> personsForResponses(long unitId) {
+        if (!testModeService.isEnabled()) {
+            return personRepository.findActiveByUnitId(unitId, false);
+        }
+        return TestModeDataMerge.mergeByProductionSource(
+                personRepository.findActiveByUnitId(unitId, false),
+                personRepository.findActiveByUnitId(unitId, true),
+                Person::getProductionSourceId,
+                Person::getId,
+                Comparator.comparing(Person::getLastName).thenComparing(Person::getFirstName));
+    }
+
+    private boolean hasPersonnelResponses(EinsatzappVehicleTestAlarm alarm) {
+        return toDetails(alarm)
+                .map(DiveraAlarmDetailsMapper::hasPersonnelResponses)
+                .orElse(false);
     }
 
     private List<StatusChoice> statusChoices(long unitId) {

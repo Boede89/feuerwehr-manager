@@ -2,6 +2,7 @@ package de.feuerwehr.manager.api;
 
 import de.feuerwehr.manager.einsatzapp.EinsatzAppIncidentService;
 import de.feuerwehr.manager.einsatzapp.EinsatzAppIncidentService.IncidentView;
+import de.feuerwehr.manager.einsatzapp.EinsatzAppVehicleTestAlarmService;
 import de.feuerwehr.manager.einsatzapp.EinsatzAppIncidentService.PhotoRow;
 import de.feuerwehr.manager.security.AccessControlService;
 import de.feuerwehr.manager.security.AppUserDetails;
@@ -30,6 +31,7 @@ import org.springframework.web.multipart.MultipartFile;
 public class EinsatzAppIncidentRestController {
 
     private final EinsatzAppIncidentService incidentService;
+    private final EinsatzAppVehicleTestAlarmService vehicleTestAlarmService;
     private final AccessControlService accessControlService;
     private final UserPermissionService userPermissionService;
     private final ModuleSettingsService moduleSettingsService;
@@ -49,6 +51,7 @@ public class EinsatzAppIncidentRestController {
         if (denied != null) {
             return denied;
         }
+        vehicleTestAlarmService.ensureRandomResponses(unitId, alarmId);
         return ResponseEntity.ok(incidentService.load(unitId, alarmId, actor));
     }
 
