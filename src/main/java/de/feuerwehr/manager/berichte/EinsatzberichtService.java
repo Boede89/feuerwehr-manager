@@ -86,6 +86,7 @@ public class EinsatzberichtService {
     private final ObjectMapper objectMapper;
     private final ApplicationEventPublisher eventPublisher;
     private final LeitstellenMailPollSessionService leitstellenMailPollSessionService;
+    private final de.feuerwehr.manager.einsatzapp.EinsatzAppIncidentService einsatzAppIncidentService;
 
     public List<IncidentReport> listByUnit(long unitId) {
         return incidentReportRepository.findByUnitIdOrderByDateDesc(unitId, includeTestReports());
@@ -858,6 +859,7 @@ public class EinsatzberichtService {
             applyCreator(report, actor);
             IncidentReport saved = incidentReportRepository.save(report);
             saveCrewAssignments(saved, form, unitId);
+            einsatzAppIncidentService.syncReportCrewToApp(unitId, saved);
             saveDeployedEquipment(saved, form, unitId);
             syncPaAtemschutzRecords(saved, form, actor);
             syncCsaAtemschutzRecords(saved, form, actor);
@@ -1043,6 +1045,7 @@ public class EinsatzberichtService {
         }
         IncidentReport saved = incidentReportRepository.save(report);
         saveCrewAssignments(saved, form, unitId);
+        einsatzAppIncidentService.syncReportCrewToApp(unitId, saved);
         saveDeployedEquipment(saved, form, unitId);
         syncPaAtemschutzRecords(saved, form, actor);
         syncCsaAtemschutzRecords(saved, form, actor);

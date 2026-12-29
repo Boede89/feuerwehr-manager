@@ -193,8 +193,10 @@ public class EinsatzAppIncidentService {
         java.util.Set<Long> hiddenIds = new java.util.HashSet<>();
         List<HiddenPerson> hiddenPersons = new ArrayList<>();
         for (EinsatzappAlarmHiddenPerson hidden : hiddenPersonRepository.findByUnitIdAndAlarmId(unitId, alarmId)) {
+            long visibleHiddenId = visiblePersonId(hidden.getPersonId(), personById, personByProductionSource);
             hiddenIds.add(hidden.getPersonId());
-            Person hiddenPerson = personById.get(hidden.getPersonId());
+            hiddenIds.add(visibleHiddenId);
+            Person hiddenPerson = personById.get(visibleHiddenId);
             if (hiddenPerson != null) {
                 hiddenPersons.add(new HiddenPerson(hiddenPerson.getId(), tabletName(hiddenPerson)));
             }
@@ -205,12 +207,13 @@ public class EinsatzAppIncidentService {
         Map<Long, Long> vehicleByPerson = new HashMap<>();
         Map<Long, EinsatzappAlarmCrew> crewByPerson = new HashMap<>();
         for (EinsatzappAlarmCrew crew : crewRepository.findByUnitIdAndAlarmId(unitId, alarmId)) {
-            if (hiddenIds.contains(crew.getPersonId())) {
+            long visiblePersonId = visiblePersonId(crew.getPersonId(), personById, personByProductionSource);
+            if (hiddenIds.contains(crew.getPersonId()) || hiddenIds.contains(visiblePersonId)) {
                 continue;
             }
             long visibleId = visibleVehicleId(crew.getVehicleId(), vehicles);
-            vehicleByPerson.put(crew.getPersonId(), visibleId);
-            crewByPerson.put(crew.getPersonId(), crew);
+            vehicleByPerson.put(visiblePersonId, visibleId);
+            crewByPerson.put(visiblePersonId, crew);
         }
 
         List<PersonHit> responses = new ArrayList<>();
@@ -616,6 +619,93 @@ public class EinsatzAppIncidentService {
         berichtRepository.findById(new EinsatzappBericht.Key(unitId, alarmId)).ifPresent(berichtRepository::delete);
     }
 
+    /** Übernimmt die im Einsatzbericht gespeicherte Besatzung in die Einsatz-App. */
+    @Transactional
+    public void syncReportCrewToApp(long unitId, IncidentReport report) {
+        if (report == null || report.getId() == null || report.getDiveraAlarmId() == null || report.getDiveraAlarmId() <= 0) {
+            return;
+        }
+        long alarmId = report.getDiveraAlarmId();
+        java.util.Set<Long> assignedPersonIds = new java.util.HashSet<>();
+        for (IncidentReportPersonnel row : incidentReportPersonnelRepository.findByIncidentReportId(report.getId())) {
+            if (row.getPerson() == null || row.getIncidentReportVehicle() == null) {
+                continue;
+            }
+            Long vehicleId = appVehicleId(row.getIncidentReportVehicle());
+            if (vehicleId == null) {
+                continue;
+            }
+            Person person = preferFormPerson(row.getPerson());
+            if (person == null || person.getId() == null) {
+                continue;
+            }
+            long personId = person.getId();
+            assignedPersonIds.add(personId);
+            unhidePersonIds(unitId, alarmId, row.getPerson(), person);
+            EinsatzappAlarmCrew crew = crewRepository
+                    .findByUnitIdAndAlarmIdAndPersonId(unitId, alarmId, personId)
+                    .orElseGet(EinsatzappAlarmCrew::new);
+            crew.setUnitId(unitId);
+            crew.setAlarmId(alarmId);
+            crew.setPersonId(personId);
+            crew.setVehicleId(vehicleId);
+            crew.setVehicleRole(row.getVehicleRole() != null ? row.getVehicleRole().name() : null);
+            crew.setUsesPa(row.isUsesPa());
+            crew.setUsesCsa(row.isUsesCsa());
+            crewRepository.save(crew);
+        }
+        for (EinsatzappAlarmCrew crew : crewRepository.findByUnitIdAndAlarmId(unitId, alarmId)) {
+            if (!assignedPersonIds.contains(crew.getPersonId())) {
+                crewRepository.delete(crew);
+            }
+        }
+    }
+
+    private void unhidePersonIds(long unitId, long alarmId, Person reportPerson, Person appPerson) {
+        if (appPerson != null && appPerson.getId() != null) {
+            hiddenPersonRepository.deleteByUnitIdAndAlarmIdAndPersonId(unitId, alarmId, appPerson.getId());
+        }
+        if (reportPerson != null && reportPerson.getId() != null) {
+            hiddenPersonRepository.deleteByUnitIdAndAlarmIdAndPersonId(unitId, alarmId, reportPerson.getId());
+        }
+        if (reportPerson != null && reportPerson.getProductionSourceId() != null) {
+            hiddenPersonRepository.deleteByUnitIdAndAlarmIdAndPersonId(
+                    unitId, alarmId, reportPerson.getProductionSourceId());
+        }
+    }
+
+    private Long appVehicleId(IncidentReportVehicle reportVehicle) {
+        if (reportVehicle.getVehicle() != null) {
+            Vehicle vehicle = preferFormVehicle(reportVehicle.getVehicle());
+            return vehicle != null ? vehicle.getId() : reportVehicle.getVehicle().getId();
+        }
+        String slotName = reportVehicle.getVehicleName();
+        if (IncidentCrewSupport.WACHE_VEHICLE_NAME.equals(slotName)) {
+            return IncidentCrewSupport.WACHE_VEHICLE_ID;
+        }
+        if (IncidentCrewSupport.EINSATZSTELLE_VEHICLE_NAME.equals(slotName)) {
+            return IncidentCrewSupport.EINSATZSTELLE_VEHICLE_ID;
+        }
+        return null;
+    }
+
+    private Vehicle preferFormVehicle(Vehicle vehicle) {
+        if (vehicle == null) {
+            return null;
+        }
+        boolean testData = testModeService.isEnabled();
+        if (vehicle.isTestData() == testData) {
+            return vehicle;
+        }
+        if (testData && vehicle.getId() != null) {
+            return vehicleRepository.findShadowByProductionSourceId(vehicle.getId()).orElse(vehicle);
+        }
+        if (!testData && vehicle.getProductionSourceId() != null) {
+            return vehicleRepository.findById(vehicle.getProductionSourceId()).orElse(vehicle);
+        }
+        return vehicle;
+    }
+
     /** Übernimmt App-Besatzung und Kurzbericht, sobald der Einsatzbericht-Entwurf existiert. */
     public void applyStoredIncidentData(long unitId, long alarmId) {
         repairDraftPersonnel(unitId, alarmId);
@@ -1013,6 +1103,22 @@ public class EinsatzAppIncidentService {
             position = positions.get(vehicle.getProductionSourceId());
         }
         return position;
+    }
+
+    private long visiblePersonId(
+            long storedId, Map<Long, Person> personById, Map<Long, Person> personByProductionSource) {
+        if (personById.containsKey(storedId)) {
+            return storedId;
+        }
+        Person shadow = personByProductionSource.get(storedId);
+        if (shadow != null && shadow.getId() != null) {
+            return shadow.getId();
+        }
+        return personRepository
+                .findById(storedId)
+                .map(Person::getProductionSourceId)
+                .filter(personById::containsKey)
+                .orElse(storedId);
     }
 
     private long visibleVehicleId(long storedId, List<Vehicle> vehicles) {

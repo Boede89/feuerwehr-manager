@@ -80,6 +80,7 @@ import de.feuerwehr.einsatzapp.data.RueckmeldungSeenStore
 import de.feuerwehr.einsatzapp.data.VehicleStatusDto
 import de.feuerwehr.einsatzapp.ui.theme.FeuerwehrBg
 import de.feuerwehr.einsatzapp.ui.theme.FeuerwehrBorder
+import de.feuerwehr.einsatzapp.ui.theme.FeuerwehrGelb
 import de.feuerwehr.einsatzapp.ui.theme.FeuerwehrGruen
 import de.feuerwehr.einsatzapp.ui.theme.FeuerwehrRot
 import de.feuerwehr.einsatzapp.ui.theme.FeuerwehrRotDunkel
@@ -818,10 +819,18 @@ private fun CrewBadgeRow(person: de.feuerwehr.einsatzapp.data.PersonHitDto) {
                 fontWeight = FontWeight.Bold,
                 fontSize = 13.sp,
                 modifier = Modifier
-                    .background(FeuerwehrRot, RoundedCornerShape(6.dp))
+                    .background(crewBadgeColor(badge), RoundedCornerShape(6.dp))
                     .padding(horizontal = 8.dp, vertical = 2.dp),
             )
         }
+    }
+}
+
+private fun crewBadgeColor(badge: String): Color {
+    return when (badge) {
+        "PA" -> Color(0xFF2563EB)
+        "CSA" -> FeuerwehrGelb
+        else -> FeuerwehrRot
     }
 }
 
@@ -861,14 +870,14 @@ private fun CrewRoleDialog(
         Button(
             onClick = { onSetPa(!person.usesPa) },
             modifier = Modifier.fillMaxWidth().height(52.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = FeuerwehrRot),
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2563EB)),
         ) {
             Text(if (person.usesPa) "PA entfernen" else "PA", fontSize = 18.sp)
         }
         Button(
             onClick = { onSetCsa(!person.usesCsa) },
             modifier = Modifier.fillMaxWidth().height(52.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = FeuerwehrRot),
+            colors = ButtonDefaults.buttonColors(containerColor = FeuerwehrGelb),
         ) {
             Text(if (person.usesCsa) "CSA entfernen" else "CSA", fontSize = 18.sp)
         }
