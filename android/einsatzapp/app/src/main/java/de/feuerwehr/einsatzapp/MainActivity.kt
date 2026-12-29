@@ -118,6 +118,7 @@ class MainActivity : ComponentActivity() {
                     val serverUrl by viewModel.serverUrl.collectAsState()
                     val session by viewModel.session.collectAsState()
                     val alarms by viewModel.alarms.collectAsState()
+                    val alarmsReady by viewModel.alarmsReady.collectAsState()
                     val status by viewModel.statusMessage.collectAsState()
                     val busy by viewModel.isBusy.collectAsState()
                     var detailAlarmId by rememberSaveable { mutableLongStateOf(0L) }
@@ -132,7 +133,29 @@ class MainActivity : ComponentActivity() {
                     var updateBusy by remember { mutableStateOf(false) }
                     var updateError by remember { mutableStateOf<String?>(null) }
                     var knownOpenAlarmIds by remember { mutableStateOf<Set<Long>?>(null) }
+                    var confirmedOpenAlarmId by rememberSaveable { mutableLongStateOf(0L) }
                     val updateScope = rememberCoroutineScope()
+                    fun leaveClosedIncident(closedAlarmId: Long, remaining: List<DiveraAlarmSummary>) {
+                        if (detailAlarmId != closedAlarmId) {
+                            return
+                        }
+                        pendingNewIncident.value = null
+                        val next = remaining
+                            .filter { it.id != closedAlarmId }
+                            .maxByOrNull { alarm ->
+                                alarm.dateEpochSeconds.takeIf { it > 0L } ?: alarm.tsCreate
+                            }
+                        if (next != null) {
+                            confirmedOpenAlarmId = 0L
+                            detailAlarmId = next.id
+                            AlarmOpenStore.save(this@MainActivity, next.id)
+                        } else {
+                            confirmedOpenAlarmId = 0L
+                            detailAlarmId = 0L
+                            AlarmOpenStore.clear(this@MainActivity)
+                            CurrentIncidentStore.clear(this@MainActivity)
+                        }
+                    }
                     SideEffect {
                         currentDetailAlarmId.value = detailAlarmId
                         CurrentIncidentStore.save(this@MainActivity, detailAlarmId)
@@ -212,6 +235,22 @@ class MainActivity : ComponentActivity() {
                             delay(5000)
                         }
                     }
+                    LaunchedEffect(alarms, alarmsReady, detailAlarmId) {
+                        if (detailAlarmId <= 0L) {
+                            confirmedOpenAlarmId = 0L
+                            return@LaunchedEffect
+                        }
+                        if (!alarmsReady) {
+                            return@LaunchedEffect
+                        }
+                        if (alarms.any { it.id == detailAlarmId }) {
+                            confirmedOpenAlarmId = detailAlarmId
+                            return@LaunchedEffect
+                        }
+                        if (confirmedOpenAlarmId == detailAlarmId) {
+                            leaveClosedIncident(detailAlarmId, alarms)
+                        }
+                    }
                     LaunchedEffect(session, skipUpdatePrompt, detailAlarmId) {
                         if (session == null || skipUpdatePrompt || detailAlarmId > 0L || updateChecked) {
                             return@LaunchedEffect
@@ -234,6 +273,13 @@ class MainActivity : ComponentActivity() {
                                 session = session!!,
                                 openAlarms = alarms,
                                 onSelectAlarm = { detailAlarmId = it },
+                                onIncidentUnavailable = {
+                                    val closedAlarmId = detailAlarmId
+                                    updateScope.launch {
+                                        val remaining = viewModel.refreshAlarmsNow()
+                                        leaveClosedIncident(closedAlarmId, remaining)
+                                    }
+                                },
                                 onBack = {
                                     detailAlarmId = 0L
                                     pendingNewIncident.value = null

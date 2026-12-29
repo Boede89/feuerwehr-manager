@@ -107,6 +107,7 @@ fun AlarmDetailScreen(
     openAlarms: List<de.feuerwehr.einsatzapp.data.DiveraAlarmSummary>,
     onSelectAlarm: (Long) -> Unit,
     onBack: () -> Unit,
+    onIncidentUnavailable: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -158,6 +159,9 @@ fun AlarmDetailScreen(
         result.onSuccess {
             detail = it
             error = null
+            if (it.closed) {
+                onIncidentUnavailable()
+            }
             if (selectedVehicleId == 0L) {
                 selectedVehicleId = it.defaultVehicleId ?: it.vehicles.firstOrNull()?.vehicleId ?: 0L
             }
@@ -178,6 +182,9 @@ fun AlarmDetailScreen(
         }.onFailure { failure ->
             if (failure !is SessionExpiredException) {
                 error = failure.message
+            }
+            if (failure.message?.contains("nicht gefunden", ignoreCase = true) == true) {
+                onIncidentUnavailable()
             }
         }
     }

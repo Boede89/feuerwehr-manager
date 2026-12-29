@@ -43,6 +43,7 @@ class MainViewModel(
             AlarmRefreshBus.alarms.collect { pushed ->
                 if (pushed != null) {
                     _alarms.value = pushed
+                    _alarmsReady.value = true
                 }
             }
         }
@@ -58,6 +59,9 @@ class MainViewModel(
 
     private val _alarms = MutableStateFlow<List<DiveraAlarmSummary>>(emptyList())
     val alarms: StateFlow<List<DiveraAlarmSummary>> = _alarms.asStateFlow()
+
+    private val _alarmsReady = MutableStateFlow(false)
+    val alarmsReady: StateFlow<Boolean> = _alarmsReady.asStateFlow()
 
     private val _statusMessage = MutableStateFlow<String?>(null)
     val statusMessage: StateFlow<String?> = _statusMessage.asStateFlow()
@@ -159,6 +163,7 @@ class MainViewModel(
             TokenRefreshWorker.cancel(appContext)
             LocationTrackingController.stop(appContext)
             _alarms.value = emptyList()
+            _alarmsReady.value = false
             _statusMessage.value = "Abgemeldet"
         }
     }
@@ -183,6 +188,13 @@ class MainViewModel(
         }
     }
 
+    suspend fun refreshAlarmsNow(): List<DiveraAlarmSummary> {
+        sessionGate.withLock {
+            refreshAlarmsLocked(retryOnExpired = true, showBusy = false)
+        }
+        return _alarms.value
+    }
+
     private suspend fun refreshAlarmsLocked(retryOnExpired: Boolean, showBusy: Boolean = true) {
         val current = sessionStore.session.first() ?: return
         if (current.unitId <= 0) {
@@ -199,6 +211,7 @@ class MainViewModel(
         result.onSuccess { response ->
             if (response.success) {
                 _alarms.value = response.alarms
+                _alarmsReady.value = true
             } else if (showBusy) {
                 _statusMessage.value = response.message ?: "Einsätze nicht verfügbar"
             }
@@ -246,6 +259,7 @@ class MainViewModel(
     private suspend fun forceLogoutLocally(message: String?) {
         ForceLogout.run(appContext)
         _alarms.value = emptyList()
+        _alarmsReady.value = false
         _statusMessage.value = message ?: "Dieses Gerät wurde abgemeldet."
     }
 
