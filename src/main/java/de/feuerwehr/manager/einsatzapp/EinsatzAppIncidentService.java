@@ -2,8 +2,11 @@ package de.feuerwehr.manager.einsatzapp;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import de.feuerwehr.manager.atemschutz.AtemschutzService;
 import de.feuerwehr.manager.berichte.Besatzungsstaerke;
 import de.feuerwehr.manager.berichte.EinsatzberichtAttachmentService;
+import de.feuerwehr.manager.berichte.IncidentCrewSupport;
+import de.feuerwehr.manager.berichte.IncidentVehicleCrewRole;
 import de.feuerwehr.manager.berichte.IncidentPersonnelSource;
 import de.feuerwehr.manager.berichte.IncidentReport;
 import de.feuerwehr.manager.berichte.IncidentReportPersonnel;
@@ -72,6 +75,8 @@ public class EinsatzAppIncidentService {
     private final UserRepository userRepository;
     private final TestModeService testModeService;
     private final EinsatzappAlarmCrewRepository crewRepository;
+    private final EinsatzappAlarmHiddenPersonRepository hiddenPersonRepository;
+    private final AtemschutzService atemschutzService;
     private final EinsatzappRueckmeldungRepository rueckmeldungRepository;
     private final EinsatzappBerichtRepository berichtRepository;
     private final EinsatzappBerichtPhotoRepository photoRepository;
@@ -90,9 +95,22 @@ public class EinsatzAppIncidentService {
     public record GeoPoint(double lat, double lng) {}
 
     public record PersonHit(
-            long personId, String name, String statusLabel, boolean unavailable, Long vehicleId, String vehicleName) {}
+            long personId,
+            String name,
+            String statusLabel,
+            boolean unavailable,
+            Long vehicleId,
+            String vehicleName,
+            String vehicleRole,
+            boolean usesPa,
+            boolean usesCsa,
+            boolean paEligible,
+            boolean csaEligible) {}
 
-    public record RosterPerson(long personId, String name, String hint) {}
+    public record RosterPerson(
+            long personId, String name, String hint, boolean paEligible, boolean csaEligible) {}
+
+    public record HiddenPerson(long personId, String name) {}
 
     public record VehicleTile(long vehicleId, String name, String strength) {}
 
@@ -132,12 +150,13 @@ public class EinsatzAppIncidentService {
             List<VehicleStatus> vehicleStatuses,
             List<RueckmeldungRow> rueckmeldungen,
             String kurzbericht,
-            List<PhotoRow> photos) {
+            List<PhotoRow> photos,
+            List<HiddenPerson> hiddenPersons) {
 
         public static IncidentView fail(String message) {
             return new IncidentView(
                     false, message, 0, null, null, null, null, null, null, 0, false, null, null, null, null, "0/0/0/0",
-                    List.of(), List.of(), List.of(), List.of(), List.of(), null, List.of());
+                    List.of(), List.of(), List.of(), List.of(), List.of(), null, List.of(), List.of());
         }
     }
 
@@ -171,29 +190,47 @@ public class EinsatzAppIncidentService {
         for (Vehicle vehicle : vehicles) {
             vehicleById.put(vehicle.getId(), vehicle);
         }
+        java.util.Set<Long> hiddenIds = new java.util.HashSet<>();
+        List<HiddenPerson> hiddenPersons = new ArrayList<>();
+        for (EinsatzappAlarmHiddenPerson hidden : hiddenPersonRepository.findByUnitIdAndAlarmId(unitId, alarmId)) {
+            hiddenIds.add(hidden.getPersonId());
+            Person hiddenPerson = personById.get(hidden.getPersonId());
+            if (hiddenPerson != null) {
+                hiddenPersons.add(new HiddenPerson(hiddenPerson.getId(), tabletName(hiddenPerson)));
+            }
+        }
+        java.util.Set<Long> paEligible = atemschutzService.listPaEligiblePersonIds(unitId);
+        java.util.Set<Long> csaEligible = atemschutzService.listCsaEligiblePersonIds(unitId);
+
         Map<Long, Long> vehicleByPerson = new HashMap<>();
+        Map<Long, EinsatzappAlarmCrew> crewByPerson = new HashMap<>();
         for (EinsatzappAlarmCrew crew : crewRepository.findByUnitIdAndAlarmId(unitId, alarmId)) {
-            vehicleByPerson.put(crew.getPersonId(), visibleVehicleId(crew.getVehicleId(), vehicles));
+            if (hiddenIds.contains(crew.getPersonId())) {
+                continue;
+            }
+            long visibleId = visibleVehicleId(crew.getVehicleId(), vehicles);
+            vehicleByPerson.put(crew.getPersonId(), visibleId);
+            crewByPerson.put(crew.getPersonId(), crew);
         }
 
         List<PersonHit> responses = new ArrayList<>();
         if (details != null && details.answeredHits() != null) {
             for (DiveraPersonnelHit hit : details.answeredHits()) {
                 Person person = resolveHitPerson(hit, personByUcr, personById, personByProductionSource);
-                if (person == null) {
+                if (person == null || hiddenIds.contains(person.getId())) {
                     continue;
                 }
                 String label = statusLabel(hit.statusId(), statusLabels);
                 boolean unavailable = isUnavailable(label);
-                Long vehicleId = vehicleByPerson.get(person.getId());
-                Vehicle vehicle = vehicleId != null ? vehicleById.get(vehicleId) : null;
-                responses.add(new PersonHit(
-                        person.getId(),
-                        tabletName(person),
+                responses.add(personHit(
+                        person,
                         label,
                         unavailable,
-                        vehicleId,
-                        vehicle != null ? vehicle.getName() : null));
+                        vehicleByPerson.get(person.getId()),
+                        crewByPerson.get(person.getId()),
+                        vehicleById,
+                        paEligible,
+                        csaEligible));
             }
         }
         java.util.Set<Long> listed = new java.util.HashSet<>();
@@ -208,14 +245,15 @@ public class EinsatzAppIncidentService {
             if (person == null) {
                 continue;
             }
-            Vehicle vehicle = vehicleById.get(entry.getValue());
-            responses.add(new PersonHit(
-                    person.getId(),
-                    tabletName(person),
+            responses.add(personHit(
+                    person,
                     "manuell",
                     false,
                     entry.getValue(),
-                    vehicle != null ? vehicle.getName() : null));
+                    crewByPerson.get(person.getId()),
+                    vehicleById,
+                    paEligible,
+                    csaEligible));
         }
 
         List<RosterPerson> roster = new ArrayList<>();
@@ -224,24 +262,31 @@ public class EinsatzAppIncidentService {
             responseLabel.put(hit.personId(), hit.unavailable() ? "nicht verfügbar" : hit.statusLabel());
         }
         for (Person person : persons) {
+            if (hiddenIds.contains(person.getId())) {
+                continue;
+            }
             String hint = responseLabel.getOrDefault(person.getId(), "ohne Rückmeldung");
-            roster.add(new RosterPerson(person.getId(), tabletName(person), hint));
+            roster.add(new RosterPerson(
+                    person.getId(),
+                    tabletName(person),
+                    hint,
+                    isEligible(person, paEligible),
+                    isEligible(person, csaEligible)));
         }
 
         List<VehicleTile> tiles = new ArrayList<>();
         List<Person> allAssigned = new ArrayList<>();
         for (Vehicle vehicle : vehicles) {
-            List<Person> crew = new ArrayList<>();
-            for (Map.Entry<Long, Long> entry : vehicleByPerson.entrySet()) {
-                if (entry.getValue().equals(vehicle.getId())) {
-                    Person person = personById.get(entry.getKey());
-                    if (person != null) {
-                        crew.add(person);
-                    }
-                }
-            }
+            List<Person> crew = crewForSlot(vehicle.getId(), vehicleByPerson, personById);
             allAssigned.addAll(crew);
             tiles.add(new VehicleTile(vehicle.getId(), vehicle.getName(), Besatzungsstaerke.format(crew)));
+        }
+        for (long slotId : new long[] {
+            IncidentCrewSupport.EINSATZSTELLE_VEHICLE_ID, IncidentCrewSupport.WACHE_VEHICLE_ID
+        }) {
+            List<Person> crew = crewForSlot(slotId, vehicleByPerson, personById);
+            allAssigned.addAll(crew);
+            tiles.add(new VehicleTile(slotId, IncidentCrewSupport.virtualSlotName(slotId), Besatzungsstaerke.format(crew)));
         }
 
         Vehicle defaultVehicle = matchVehicle(actor, vehicles);
@@ -292,7 +337,8 @@ public class EinsatzAppIncidentService {
                 statuses,
                 notes,
                 kurzbericht,
-                photos);
+                photos,
+                hiddenPersons);
     }
 
     @Transactional
@@ -302,19 +348,116 @@ public class EinsatzAppIncidentService {
                 .findById(personId)
                 .filter(p -> p.getUnit() != null && p.getUnit().getId() == unitId)
                 .orElseThrow(() -> new IllegalArgumentException("Person nicht gefunden"));
-        Vehicle vehicle = vehicleRepository
-                .findById(vehicleId)
-                .filter(v -> v.getUnit() != null && v.getUnit().getId() == unitId && v.isActive())
-                .orElseThrow(() -> new IllegalArgumentException("Fahrzeug nicht gefunden"));
+        if (!IncidentCrewSupport.isVirtualSlot(vehicleId) || vehicleId == IncidentCrewSupport.BETEILIGT_VEHICLE_ID) {
+            vehicleRepository
+                    .findById(vehicleId)
+                    .filter(v -> v.getUnit() != null && v.getUnit().getId() == unitId && v.isActive())
+                    .orElseThrow(() -> new IllegalArgumentException("Fahrzeug nicht gefunden"));
+        }
+        hiddenPersonRepository.deleteByUnitIdAndAlarmIdAndPersonId(unitId, alarmId, person.getId());
         EinsatzappAlarmCrew row = crewRepository
                 .findByUnitIdAndAlarmIdAndPersonId(unitId, alarmId, person.getId())
                 .orElseGet(EinsatzappAlarmCrew::new);
+        boolean moved = row.getId() != null && row.getVehicleId() != vehicleId;
         row.setUnitId(unitId);
         row.setAlarmId(alarmId);
         row.setPersonId(person.getId());
-        row.setVehicleId(vehicle.getId());
+        row.setVehicleId(vehicleId);
+        if (moved || vehicleId <= 0) {
+            row.setVehicleRole(null);
+        }
         crewRepository.save(row);
         syncCrewToDraftReport(unitId, alarmId);
+    }
+
+    @Transactional
+    public void unassign(long unitId, long alarmId, long personId) {
+        requireAlarm(unitId, alarmId);
+        crewRepository.deleteByUnitIdAndAlarmIdAndPersonId(unitId, alarmId, personId);
+        syncCrewToDraftReport(unitId, alarmId);
+        clearReportAssignment(unitId, alarmId, personId);
+    }
+
+    @Transactional
+    public void setVehicleRole(long unitId, long alarmId, long personId, String role) {
+        requireAlarm(unitId, alarmId);
+        EinsatzappAlarmCrew row = requireAssignedCrew(unitId, alarmId, personId);
+        if (row.getVehicleId() <= 0) {
+            throw new IllegalArgumentException("Einheitsführer und Maschinist gibt es nur auf einem Fahrzeug");
+        }
+        if (role == null || role.isBlank()) {
+            row.setVehicleRole(null);
+            crewRepository.save(row);
+            syncCrewToDraftReport(unitId, alarmId);
+            return;
+        }
+        IncidentVehicleCrewRole parsed;
+        try {
+            parsed = IncidentVehicleCrewRole.valueOf(role.trim().toUpperCase());
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("Unbekannte Fahrzeugrolle");
+        }
+        for (EinsatzappAlarmCrew other : crewRepository.findByUnitIdAndAlarmIdAndVehicleId(
+                unitId, alarmId, row.getVehicleId())) {
+            if (parsed.name().equals(other.getVehicleRole()) && other.getPersonId() != personId) {
+                other.setVehicleRole(null);
+                crewRepository.save(other);
+            }
+        }
+        row.setVehicleRole(parsed.name());
+        crewRepository.save(row);
+        syncCrewToDraftReport(unitId, alarmId);
+    }
+
+    @Transactional
+    public void setPa(long unitId, long alarmId, long personId, boolean enabled) {
+        requireAlarm(unitId, alarmId);
+        EinsatzappAlarmCrew row = requireAssignedCrew(unitId, alarmId, personId);
+        Person person = personRepository.findById(personId).orElse(null);
+        if (enabled && !isEligible(person, atemschutzService.listPaEligiblePersonIds(unitId))) {
+            throw new IllegalArgumentException("Diese Person ist nicht PA-berechtigt");
+        }
+        row.setUsesPa(enabled);
+        crewRepository.save(row);
+        syncCrewToDraftReport(unitId, alarmId);
+    }
+
+    @Transactional
+    public void setCsa(long unitId, long alarmId, long personId, boolean enabled) {
+        requireAlarm(unitId, alarmId);
+        EinsatzappAlarmCrew row = requireAssignedCrew(unitId, alarmId, personId);
+        Person person = personRepository.findById(personId).orElse(null);
+        if (enabled && !isEligible(person, atemschutzService.listCsaEligiblePersonIds(unitId))) {
+            throw new IllegalArgumentException("Diese Person ist nicht CSA-berechtigt");
+        }
+        row.setUsesCsa(enabled);
+        crewRepository.save(row);
+        syncCrewToDraftReport(unitId, alarmId);
+    }
+
+    @Transactional
+    public void hidePerson(long unitId, long alarmId, long personId) {
+        requireAlarm(unitId, alarmId);
+        personRepository
+                .findById(personId)
+                .filter(p -> p.getUnit() != null && p.getUnit().getId() == unitId)
+                .orElseThrow(() -> new IllegalArgumentException("Person nicht gefunden"));
+        crewRepository.deleteByUnitIdAndAlarmIdAndPersonId(unitId, alarmId, personId);
+        if (hiddenPersonRepository.findByUnitIdAndAlarmIdAndPersonId(unitId, alarmId, personId).isEmpty()) {
+            EinsatzappAlarmHiddenPerson hidden = new EinsatzappAlarmHiddenPerson();
+            hidden.setUnitId(unitId);
+            hidden.setAlarmId(alarmId);
+            hidden.setPersonId(personId);
+            hiddenPersonRepository.save(hidden);
+        }
+        syncCrewToDraftReport(unitId, alarmId);
+        clearReportAssignment(unitId, alarmId, personId);
+    }
+
+    @Transactional
+    public void unhidePerson(long unitId, long alarmId, long personId) {
+        requireAlarm(unitId, alarmId);
+        hiddenPersonRepository.deleteByUnitIdAndAlarmIdAndPersonId(unitId, alarmId, personId);
     }
 
     @Transactional
@@ -468,6 +611,7 @@ public class EinsatzAppIncidentService {
             // Alarmdaten in der Datenbank trotzdem entfernen.
         }
         crewRepository.deleteByUnitIdAndAlarmId(unitId, alarmId);
+        hiddenPersonRepository.deleteByUnitIdAndAlarmId(unitId, alarmId);
         rueckmeldungRepository.deleteByUnitIdAndAlarmId(unitId, alarmId);
         berichtRepository.findById(new EinsatzappBericht.Key(unitId, alarmId)).ifPresent(berichtRepository::delete);
     }
@@ -499,30 +643,58 @@ public class EinsatzAppIncidentService {
             return;
         }
         Map<Long, IncidentReportVehicle> reportVehicleByUnitVehicle = new HashMap<>();
+        Map<String, IncidentReportVehicle> reportVehicleByName = new HashMap<>();
         for (IncidentReportVehicle row : incidentReportVehicleRepository.findByIncidentReportId(report.getId())) {
             if (row.getVehicle() != null) {
                 reportVehicleByUnitVehicle.put(row.getVehicle().getId(), row);
+            } else if (row.getVehicleName() != null) {
+                reportVehicleByName.put(row.getVehicleName(), row);
             }
         }
         List<IncidentReportPersonnel> personnel = incidentReportPersonnelRepository.findByIncidentReportId(report.getId());
+        java.util.Set<Long> hiddenIds = new java.util.HashSet<>();
+        for (EinsatzappAlarmHiddenPerson hidden : hiddenPersonRepository.findByUnitIdAndAlarmId(unitId, alarmId)) {
+            hiddenIds.add(hidden.getPersonId());
+        }
         for (EinsatzappAlarmCrew assignment : crew) {
-            Vehicle vehicle = vehicleRepository.findById(assignment.getVehicleId()).orElse(null);
-            Person person = personRepository.findById(assignment.getPersonId()).orElse(null);
-            if (vehicle == null || person == null) {
+            if (hiddenIds.contains(assignment.getPersonId())) {
                 continue;
             }
-            IncidentReportVehicle reportVehicle = reportVehicleByUnitVehicle.get(vehicle.getId());
-            if (reportVehicle == null) {
-                reportVehicle = new IncidentReportVehicle();
-                reportVehicle.setIncidentReport(report);
-                reportVehicle.setVehicle(vehicle);
-                reportVehicle.setVehicleName(vehicle.getName());
-                reportVehicle.setInvolved(true);
-                reportVehicle = incidentReportVehicleRepository.save(reportVehicle);
-                reportVehicleByUnitVehicle.put(vehicle.getId(), reportVehicle);
-            } else if (!reportVehicle.isInvolved()) {
-                reportVehicle.setInvolved(true);
-                incidentReportVehicleRepository.save(reportVehicle);
+            Person person = personRepository.findById(assignment.getPersonId()).orElse(null);
+            if (person == null) {
+                continue;
+            }
+            IncidentReportVehicle reportVehicle;
+            if (IncidentCrewSupport.isVirtualSlot(assignment.getVehicleId())) {
+                String slotName = IncidentCrewSupport.virtualSlotName(assignment.getVehicleId());
+                reportVehicle = reportVehicleByName.get(slotName);
+                if (reportVehicle == null) {
+                    reportVehicle = new IncidentReportVehicle();
+                    reportVehicle.setIncidentReport(report);
+                    reportVehicle.setVehicle(null);
+                    reportVehicle.setVehicleName(slotName);
+                    reportVehicle.setInvolved(true);
+                    reportVehicle = incidentReportVehicleRepository.save(reportVehicle);
+                    reportVehicleByName.put(slotName, reportVehicle);
+                }
+            } else {
+                Vehicle vehicle = vehicleRepository.findById(assignment.getVehicleId()).orElse(null);
+                if (vehicle == null) {
+                    continue;
+                }
+                reportVehicle = reportVehicleByUnitVehicle.get(vehicle.getId());
+                if (reportVehicle == null) {
+                    reportVehicle = new IncidentReportVehicle();
+                    reportVehicle.setIncidentReport(report);
+                    reportVehicle.setVehicle(vehicle);
+                    reportVehicle.setVehicleName(vehicle.getName());
+                    reportVehicle.setInvolved(true);
+                    reportVehicle = incidentReportVehicleRepository.save(reportVehicle);
+                    reportVehicleByUnitVehicle.put(vehicle.getId(), reportVehicle);
+                } else if (!reportVehicle.isInvolved()) {
+                    reportVehicle.setInvolved(true);
+                    incidentReportVehicleRepository.save(reportVehicle);
+                }
             }
             IncidentReportPersonnel row = personnel.stream()
                     .filter(p -> p.getPerson() != null && p.getPerson().getId().equals(person.getId()))
@@ -537,6 +709,17 @@ public class EinsatzAppIncidentService {
                 personnel.add(row);
             }
             row.setIncidentReportVehicle(reportVehicle);
+            if (assignment.getVehicleRole() != null && !assignment.getVehicleRole().isBlank()) {
+                try {
+                    row.setVehicleRole(IncidentVehicleCrewRole.valueOf(assignment.getVehicleRole()));
+                } catch (IllegalArgumentException ignored) {
+                    row.setVehicleRole(null);
+                }
+            } else {
+                row.setVehicleRole(null);
+            }
+            row.setUsesPa(assignment.isUsesPa());
+            row.setUsesCsa(assignment.isUsesCsa());
             incidentReportPersonnelRepository.save(row);
         }
     }
@@ -790,10 +973,84 @@ public class EinsatzAppIncidentService {
     }
 
     private static String tabletName(Person person) {
-        String first = person.getFirstName() != null ? person.getFirstName().trim() : "";
-        String last = person.getLastName() != null ? person.getLastName().trim() : "";
-        String name = (first + " " + last).trim();
-        return name.isEmpty() ? person.displayName() : name;
+        String name = person.anwesenheitDisplayName();
+        return name == null || name.isBlank() ? person.displayName() : name;
+    }
+
+    private PersonHit personHit(
+            Person person,
+            String statusLabel,
+            boolean unavailable,
+            Long vehicleId,
+            EinsatzappAlarmCrew crew,
+            Map<Long, Vehicle> vehicleById,
+            java.util.Set<Long> paEligible,
+            java.util.Set<Long> csaEligible) {
+        String vehicleName = null;
+        if (vehicleId != null) {
+            if (IncidentCrewSupport.isVirtualSlot(vehicleId)) {
+                vehicleName = IncidentCrewSupport.virtualSlotName(vehicleId);
+            } else {
+                Vehicle vehicle = vehicleById.get(vehicleId);
+                vehicleName = vehicle != null ? vehicle.getName() : null;
+            }
+        }
+        return new PersonHit(
+                person.getId(),
+                tabletName(person),
+                statusLabel,
+                unavailable,
+                vehicleId,
+                vehicleName,
+                crew != null ? crew.getVehicleRole() : null,
+                crew != null && crew.isUsesPa(),
+                crew != null && crew.isUsesCsa(),
+                isEligible(person, paEligible),
+                isEligible(person, csaEligible));
+    }
+
+    private static boolean isEligible(Person person, java.util.Set<Long> eligibleIds) {
+        if (person == null || eligibleIds == null) {
+            return false;
+        }
+        if (eligibleIds.contains(person.getId())) {
+            return true;
+        }
+        return person.getProductionSourceId() != null && eligibleIds.contains(person.getProductionSourceId());
+    }
+
+    private static List<Person> crewForSlot(
+            long slotId, Map<Long, Long> vehicleByPerson, Map<Long, Person> personById) {
+        List<Person> crew = new ArrayList<>();
+        for (Map.Entry<Long, Long> entry : vehicleByPerson.entrySet()) {
+            if (entry.getValue() != null && entry.getValue() == slotId) {
+                Person person = personById.get(entry.getKey());
+                if (person != null) {
+                    crew.add(person);
+                }
+            }
+        }
+        return crew;
+    }
+
+    private EinsatzappAlarmCrew requireAssignedCrew(long unitId, long alarmId, long personId) {
+        return crewRepository
+                .findByUnitIdAndAlarmIdAndPersonId(unitId, alarmId, personId)
+                .orElseThrow(() -> new IllegalArgumentException("Person ist noch keinem Fahrzeug zugeordnet"));
+    }
+
+    private void clearReportAssignment(long unitId, long alarmId, long personId) {
+        draftReport(unitId, alarmId).ifPresent(report -> {
+            for (IncidentReportPersonnel row : incidentReportPersonnelRepository.findByIncidentReportId(report.getId())) {
+                if (row.getPerson() != null && row.getPerson().getId() == personId) {
+                    row.setIncidentReportVehicle(null);
+                    row.setVehicleRole(null);
+                    row.setUsesPa(false);
+                    row.setUsesCsa(false);
+                    incidentReportPersonnelRepository.save(row);
+                }
+            }
+        });
     }
 
     private static String normalize(String value) {

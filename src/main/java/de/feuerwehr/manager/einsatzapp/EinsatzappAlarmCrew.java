@@ -34,6 +34,15 @@ public class EinsatzappAlarmCrew {
     @Column(name = "person_id", nullable = false)
     private long personId;
 
+    @Column(name = "vehicle_role", length = 24)
+    private String vehicleRole;
+
+    @Column(name = "uses_pa", nullable = false)
+    private boolean usesPa;
+
+    @Column(name = "uses_csa", nullable = false)
+    private boolean usesCsa;
+
     @Column(name = "updated_at", nullable = false, insertable = false, updatable = false)
     private Instant updatedAt;
 }

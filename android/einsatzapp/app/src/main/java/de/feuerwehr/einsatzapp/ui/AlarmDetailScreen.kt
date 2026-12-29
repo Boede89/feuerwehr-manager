@@ -366,7 +366,7 @@ fun AlarmDetailScreen(
                 onOpenSearch = { searchOpen = true },
                 onCloseSearch = { searchOpen = false; search = "" },
                 onAssign = { personId ->
-                    if (selectedVehicleId > 0) {
+                    if (selectedVehicleId != 0L) {
                         runAction {
                             val base = ServerConfigStore(context).currentServerBaseUrl()
                             val active = currentSession()
@@ -375,6 +375,72 @@ fun AlarmDetailScreen(
                                     base, active.sessionCookie, active.unitId, alarmId, personId, selectedVehicleId,
                                 ).getOrThrow()
                             }
+                        }
+                    }
+                },
+                onUnassign = { personId ->
+                    runAction {
+                        val base = ServerConfigStore(context).currentServerBaseUrl()
+                        val active = currentSession()
+                        withContext(Dispatchers.IO) {
+                            FeuerwehrApiClient.instance.unassignCrew(
+                                base, active.sessionCookie, active.unitId, alarmId, personId,
+                            ).getOrThrow()
+                        }
+                    }
+                },
+                onSetRole = { personId, role ->
+                    runAction {
+                        val base = ServerConfigStore(context).currentServerBaseUrl()
+                        val active = currentSession()
+                        withContext(Dispatchers.IO) {
+                            FeuerwehrApiClient.instance.setCrewRole(
+                                base, active.sessionCookie, active.unitId, alarmId, personId, role,
+                            ).getOrThrow()
+                        }
+                    }
+                },
+                onSetPa = { personId, enabled ->
+                    runAction {
+                        val base = ServerConfigStore(context).currentServerBaseUrl()
+                        val active = currentSession()
+                        withContext(Dispatchers.IO) {
+                            FeuerwehrApiClient.instance.setCrewPa(
+                                base, active.sessionCookie, active.unitId, alarmId, personId, enabled,
+                            ).getOrThrow()
+                        }
+                    }
+                },
+                onSetCsa = { personId, enabled ->
+                    runAction {
+                        val base = ServerConfigStore(context).currentServerBaseUrl()
+                        val active = currentSession()
+                        withContext(Dispatchers.IO) {
+                            FeuerwehrApiClient.instance.setCrewCsa(
+                                base, active.sessionCookie, active.unitId, alarmId, personId, enabled,
+                            ).getOrThrow()
+                        }
+                    }
+                },
+                onHide = { personId ->
+                    runAction {
+                        val base = ServerConfigStore(context).currentServerBaseUrl()
+                        val active = currentSession()
+                        withContext(Dispatchers.IO) {
+                            FeuerwehrApiClient.instance.hidePerson(
+                                base, active.sessionCookie, active.unitId, alarmId, personId,
+                            ).getOrThrow()
+                        }
+                    }
+                },
+                onUnhide = { personId ->
+                    runAction {
+                        val base = ServerConfigStore(context).currentServerBaseUrl()
+                        val active = currentSession()
+                        withContext(Dispatchers.IO) {
+                            FeuerwehrApiClient.instance.unhidePerson(
+                                base, active.sessionCookie, active.unitId, alarmId, personId,
+                            ).getOrThrow()
                         }
                     }
                 },
@@ -535,7 +601,14 @@ private fun PersonalPane(
     onOpenSearch: () -> Unit,
     onCloseSearch: () -> Unit,
     onAssign: (Long) -> Unit,
+    onUnassign: (Long) -> Unit,
+    onSetRole: (Long, String?) -> Unit,
+    onSetPa: (Long, Boolean) -> Unit,
+    onSetCsa: (Long, Boolean) -> Unit,
+    onHide: (Long) -> Unit,
+    onUnhide: (Long) -> Unit,
 ) {
+    var menuPerson by remember { mutableStateOf<de.feuerwehr.einsatzapp.data.PersonHitDto?>(null) }
     val selectedName = detail.vehicles.firstOrNull { it.vehicleId == selectedVehicleId }?.name
         ?: detail.defaultVehicleName
         ?: "kein Fahrzeug"
@@ -596,13 +669,23 @@ private fun PersonalPane(
                                 assignedVehicleId = assigned?.vehicleId,
                                 assignedVehicleName = assigned?.vehicleName,
                                 assignedColor = vehicleTileColor(detail.vehicles, assigned?.vehicleId),
-                            ) { onAssign(person.personId) }
+                            ) {
+                                if (assigned != null && assigned.vehicleId == selectedVehicleId) {
+                                    menuPerson = assigned
+                                } else {
+                                    onAssign(person.personId)
+                                }
+                            }
                         }
                     }
                     OutlinedButton(onClick = onCloseSearch, modifier = Modifier.fillMaxWidth()) { Text("Schließen") }
                 } else {
                     Text("Rückmeldung", fontWeight = FontWeight.SemiBold)
-                    Text("Tippen weist $selectedName zu", color = FeuerwehrTextMuted, fontSize = 12.sp)
+                    Text(
+                        "Tippen weist $selectedName zu. Erneut tippen öffnet das Menü.",
+                        color = FeuerwehrTextMuted,
+                        fontSize = 12.sp,
+                    )
                     val sortedResponses = detail.responses.sortedWith(
                         compareBy<de.feuerwehr.einsatzapp.data.PersonHitDto> { person ->
                             when (person.vehicleId) {
@@ -620,14 +703,47 @@ private fun PersonalPane(
                                     .fillMaxWidth()
                                     .padding(vertical = 4.dp)
                                     .background(assignedColor ?: Color.Transparent, RoundedCornerShape(10.dp))
-                                    .clickable { onAssign(person.personId) }
+                                    .clickable {
+                                        if (person.vehicleId == selectedVehicleId) {
+                                            menuPerson = person
+                                        } else {
+                                            onAssign(person.personId)
+                                        }
+                                    }
                                     .padding(horizontal = 10.dp, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text(person.name, modifier = Modifier.weight(1f), fontWeight = FontWeight.Medium)
+                                Column(Modifier.weight(1f)) {
+                                    Text(person.name, fontWeight = FontWeight.Medium)
+                                    val badges = crewBadges(person)
+                                    if (badges.isNotBlank()) {
+                                        Text(badges, color = FeuerwehrRot, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                    }
+                                }
                                 Text(person.statusLabel ?: "", color = FeuerwehrTextMuted)
                                 Spacer(Modifier.width(8.dp))
                                 Text(person.vehicleName ?: "", color = FeuerwehrRot, fontWeight = FontWeight.SemiBold)
+                                if (person.vehicleId == null || person.vehicleId == 0L) {
+                                    Spacer(Modifier.width(8.dp))
+                                    TextButton(onClick = { onHide(person.personId) }) {
+                                        Text("Nicht da", color = FeuerwehrRot, fontSize = 14.sp)
+                                    }
+                                }
+                            }
+                        }
+                        if (detail.hiddenPersons.isNotEmpty()) {
+                            Spacer(Modifier.height(12.dp))
+                            Text("Nicht erschienen", fontWeight = FontWeight.SemiBold)
+                            detail.hiddenPersons.sortedBy { it.name }.forEach { hidden ->
+                                Row(
+                                    Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(hidden.name, modifier = Modifier.weight(1f), color = FeuerwehrTextMuted)
+                                    TextButton(onClick = { onUnhide(hidden.personId) }) {
+                                        Text("Wieder anzeigen", color = FeuerwehrRot)
+                                    }
+                                }
                             }
                         }
                     }
@@ -636,6 +752,114 @@ private fun PersonalPane(
                     }
                 }
             }
+        }
+    }
+    val selectedMenuPerson = menuPerson
+    if (selectedMenuPerson != null) {
+        CrewRoleDialog(
+            person = selectedMenuPerson,
+            selectedVehicleId = selectedVehicleId,
+            onDismiss = { menuPerson = null },
+            onSetRole = { role ->
+                menuPerson = null
+                onSetRole(selectedMenuPerson.personId, role)
+            },
+            onSetPa = { enabled ->
+                menuPerson = null
+                onSetPa(selectedMenuPerson.personId, enabled)
+            },
+            onSetCsa = { enabled ->
+                menuPerson = null
+                onSetCsa(selectedMenuPerson.personId, enabled)
+            },
+            onUnassign = {
+                menuPerson = null
+                onUnassign(selectedMenuPerson.personId)
+            },
+            onHide = {
+                menuPerson = null
+                onHide(selectedMenuPerson.personId)
+            },
+        )
+    }
+}
+
+private fun crewBadges(person: de.feuerwehr.einsatzapp.data.PersonHitDto): String {
+    val parts = mutableListOf<String>()
+    when (person.vehicleRole) {
+        "EINHEITSFUEHRER" -> parts.add("EF")
+        "MASCHINIST" -> parts.add("Ma")
+    }
+    if (person.usesPa) parts.add("PA")
+    if (person.usesCsa) parts.add("CSA")
+    return parts.joinToString(" · ")
+}
+
+@Composable
+private fun CrewRoleDialog(
+    person: de.feuerwehr.einsatzapp.data.PersonHitDto,
+    selectedVehicleId: Long,
+    onDismiss: () -> Unit,
+    onSetRole: (String?) -> Unit,
+    onSetPa: (Boolean) -> Unit,
+    onSetCsa: (Boolean) -> Unit,
+    onUnassign: () -> Unit,
+    onHide: () -> Unit,
+) {
+    val onVehicle = selectedVehicleId > 0
+    AppDialog(
+        title = person.name,
+        onDismissRequest = onDismiss,
+        confirmLabel = "Schließen",
+        onConfirm = onDismiss,
+    ) {
+        if (onVehicle) {
+            Button(
+                onClick = { onSetRole(if (person.vehicleRole == "EINHEITSFUEHRER") null else "EINHEITSFUEHRER") },
+                modifier = Modifier.fillMaxWidth().height(52.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = FeuerwehrRot),
+            ) {
+                Text(if (person.vehicleRole == "EINHEITSFUEHRER") "Einheitsführer entfernen" else "Einheitsführer", fontSize = 18.sp)
+            }
+            Button(
+                onClick = { onSetRole(if (person.vehicleRole == "MASCHINIST") null else "MASCHINIST") },
+                modifier = Modifier.fillMaxWidth().height(52.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = FeuerwehrRot),
+            ) {
+                Text(if (person.vehicleRole == "MASCHINIST") "Maschinist entfernen" else "Maschinist", fontSize = 18.sp)
+            }
+        }
+        if (person.paEligible || person.usesPa) {
+            Button(
+                onClick = { onSetPa(!person.usesPa) },
+                modifier = Modifier.fillMaxWidth().height(52.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = FeuerwehrRot),
+            ) {
+                Text(if (person.usesPa) "PA entfernen" else "PA", fontSize = 18.sp)
+            }
+        }
+        if (person.csaEligible || person.usesCsa) {
+            Button(
+                onClick = { onSetCsa(!person.usesCsa) },
+                modifier = Modifier.fillMaxWidth().height(52.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = FeuerwehrRot),
+            ) {
+                Text(if (person.usesCsa) "CSA entfernen" else "CSA", fontSize = 18.sp)
+            }
+        }
+        OutlinedButton(
+            onClick = onUnassign,
+            modifier = Modifier.fillMaxWidth().height(52.dp),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = FeuerwehrText),
+        ) {
+            Text("Zuordnung entfernen", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+        }
+        OutlinedButton(
+            onClick = onHide,
+            modifier = Modifier.fillMaxWidth().height(52.dp),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = FeuerwehrText),
+        ) {
+            Text("Nicht erschienen", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }
@@ -960,7 +1184,7 @@ private fun vehicleTileColor(
     vehicles: List<de.feuerwehr.einsatzapp.data.VehicleTileDto>,
     vehicleId: Long?,
 ): Color? {
-    if (vehicleId == null || vehicleId <= 0L) return null
+    if (vehicleId == null || vehicleId == 0L) return null
     val index = vehicles.indexOfFirst { it.vehicleId == vehicleId }
     val paletteIndex = if (index >= 0) index else ((vehicleId - 1) % vehicleTilePalette.size).toInt()
     return vehicleTilePalette[paletteIndex % vehicleTilePalette.size]

@@ -161,6 +161,87 @@ class FeuerwehrApiClient {
         """{"personId":$personId,"vehicleId":$vehicleId}""",
     )
 
+    suspend fun unassignCrew(
+        baseUrl: String,
+        sessionCookie: String,
+        unitId: Long,
+        alarmId: Long,
+        personId: Long,
+    ): Result<Unit> = postJson(
+        baseUrl,
+        sessionCookie,
+        "/api/v1/einsatzapp/units/$unitId/alarms/$alarmId/crew/unassign",
+        """{"personId":$personId}""",
+    )
+
+    suspend fun setCrewRole(
+        baseUrl: String,
+        sessionCookie: String,
+        unitId: Long,
+        alarmId: Long,
+        personId: Long,
+        role: String?,
+    ): Result<Unit> = postJson(
+        baseUrl,
+        sessionCookie,
+        "/api/v1/einsatzapp/units/$unitId/alarms/$alarmId/crew/role",
+        """{"personId":$personId,"role":${if (role == null) "null" else "\"$role\""}}""",
+    )
+
+    suspend fun setCrewPa(
+        baseUrl: String,
+        sessionCookie: String,
+        unitId: Long,
+        alarmId: Long,
+        personId: Long,
+        enabled: Boolean,
+    ): Result<Unit> = postJson(
+        baseUrl,
+        sessionCookie,
+        "/api/v1/einsatzapp/units/$unitId/alarms/$alarmId/crew/pa",
+        """{"personId":$personId,"enabled":$enabled}""",
+    )
+
+    suspend fun setCrewCsa(
+        baseUrl: String,
+        sessionCookie: String,
+        unitId: Long,
+        alarmId: Long,
+        personId: Long,
+        enabled: Boolean,
+    ): Result<Unit> = postJson(
+        baseUrl,
+        sessionCookie,
+        "/api/v1/einsatzapp/units/$unitId/alarms/$alarmId/crew/csa",
+        """{"personId":$personId,"enabled":$enabled}""",
+    )
+
+    suspend fun hidePerson(
+        baseUrl: String,
+        sessionCookie: String,
+        unitId: Long,
+        alarmId: Long,
+        personId: Long,
+    ): Result<Unit> = postJson(
+        baseUrl,
+        sessionCookie,
+        "/api/v1/einsatzapp/units/$unitId/alarms/$alarmId/crew/hide",
+        """{"personId":$personId}""",
+    )
+
+    suspend fun unhidePerson(
+        baseUrl: String,
+        sessionCookie: String,
+        unitId: Long,
+        alarmId: Long,
+        personId: Long,
+    ): Result<Unit> = postJson(
+        baseUrl,
+        sessionCookie,
+        "/api/v1/einsatzapp/units/$unitId/alarms/$alarmId/crew/unhide",
+        """{"personId":$personId}""",
+    )
+
     suspend fun sendRueckmeldung(
         baseUrl: String,
         sessionCookie: String,

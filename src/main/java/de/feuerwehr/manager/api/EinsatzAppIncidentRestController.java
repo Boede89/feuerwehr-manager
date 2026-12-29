@@ -38,6 +38,12 @@ public class EinsatzAppIncidentRestController {
 
     public record AssignRequest(long personId, long vehicleId) {}
 
+    public record PersonRequest(long personId) {}
+
+    public record RoleRequest(long personId, String role) {}
+
+    public record FlagRequest(long personId, boolean enabled) {}
+
     public record TextRequest(String text) {}
 
     public record PositionRequest(double lat, double lng) {}
@@ -62,6 +68,60 @@ public class EinsatzAppIncidentRestController {
             @PathVariable long alarmId,
             @RequestBody AssignRequest body) {
         return mutate(actor, unitId, () -> incidentService.assign(unitId, alarmId, body.personId(), body.vehicleId()));
+    }
+
+    @PostMapping("/units/{unitId}/alarms/{alarmId}/crew/unassign")
+    public ResponseEntity<Map<String, Object>> unassign(
+            @AuthenticationPrincipal AppUserDetails actor,
+            @PathVariable long unitId,
+            @PathVariable long alarmId,
+            @RequestBody PersonRequest body) {
+        return mutate(actor, unitId, () -> incidentService.unassign(unitId, alarmId, body.personId()));
+    }
+
+    @PostMapping("/units/{unitId}/alarms/{alarmId}/crew/role")
+    public ResponseEntity<Map<String, Object>> role(
+            @AuthenticationPrincipal AppUserDetails actor,
+            @PathVariable long unitId,
+            @PathVariable long alarmId,
+            @RequestBody RoleRequest body) {
+        return mutate(actor, unitId, () -> incidentService.setVehicleRole(unitId, alarmId, body.personId(), body.role()));
+    }
+
+    @PostMapping("/units/{unitId}/alarms/{alarmId}/crew/pa")
+    public ResponseEntity<Map<String, Object>> pa(
+            @AuthenticationPrincipal AppUserDetails actor,
+            @PathVariable long unitId,
+            @PathVariable long alarmId,
+            @RequestBody FlagRequest body) {
+        return mutate(actor, unitId, () -> incidentService.setPa(unitId, alarmId, body.personId(), body.enabled()));
+    }
+
+    @PostMapping("/units/{unitId}/alarms/{alarmId}/crew/csa")
+    public ResponseEntity<Map<String, Object>> csa(
+            @AuthenticationPrincipal AppUserDetails actor,
+            @PathVariable long unitId,
+            @PathVariable long alarmId,
+            @RequestBody FlagRequest body) {
+        return mutate(actor, unitId, () -> incidentService.setCsa(unitId, alarmId, body.personId(), body.enabled()));
+    }
+
+    @PostMapping("/units/{unitId}/alarms/{alarmId}/crew/hide")
+    public ResponseEntity<Map<String, Object>> hide(
+            @AuthenticationPrincipal AppUserDetails actor,
+            @PathVariable long unitId,
+            @PathVariable long alarmId,
+            @RequestBody PersonRequest body) {
+        return mutate(actor, unitId, () -> incidentService.hidePerson(unitId, alarmId, body.personId()));
+    }
+
+    @PostMapping("/units/{unitId}/alarms/{alarmId}/crew/unhide")
+    public ResponseEntity<Map<String, Object>> unhide(
+            @AuthenticationPrincipal AppUserDetails actor,
+            @PathVariable long unitId,
+            @PathVariable long alarmId,
+            @RequestBody PersonRequest body) {
+        return mutate(actor, unitId, () -> incidentService.unhidePerson(unitId, alarmId, body.personId()));
     }
 
     @PostMapping("/units/{unitId}/alarms/{alarmId}/rueckmeldungen")

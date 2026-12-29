@@ -70,6 +70,7 @@ data class IncidentDetailResponse(
     val rueckmeldungen: List<RueckmeldungDto> = emptyList(),
     val kurzbericht: String? = null,
     val photos: List<PhotoDto> = emptyList(),
+    val hiddenPersons: List<HiddenPersonDto> = emptyList(),
 )
 
 data class VehicleTileDto(
@@ -85,12 +86,24 @@ data class PersonHitDto(
     val unavailable: Boolean = false,
     val vehicleId: Long? = null,
     val vehicleName: String? = null,
+    val vehicleRole: String? = null,
+    val usesPa: Boolean = false,
+    val usesCsa: Boolean = false,
+    val paEligible: Boolean = false,
+    val csaEligible: Boolean = false,
 )
 
 data class RosterPersonDto(
     val personId: Long,
     val name: String,
     val hint: String? = null,
+    val paEligible: Boolean = false,
+    val csaEligible: Boolean = false,
+)
+
+data class HiddenPersonDto(
+    val personId: Long,
+    val name: String,
 )
 
 data class VehicleStatusDto(
