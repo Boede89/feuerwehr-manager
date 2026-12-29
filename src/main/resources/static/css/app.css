@@ -10971,3 +10971,7 @@ body.uvv-runner-open {
 .training-matrix td:nth-child(2) {
   min-width: 16rem;
 }
+.training-matrix input[type="checkbox"]:disabled {
+  accent-color: var(--accent, #c2410c);
+  opacity: 1;
+}

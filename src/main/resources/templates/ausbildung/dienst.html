@@ -9,6 +9,9 @@
       <h2 th:text="${dienst.report.title}">Übungsdienst</h2>
       <p th:text="${dienst.report.eventDate}">Datum</p>
     </div>
+    <div class="toolbar-actions" th:if="${!dienst.persons.isEmpty()}">
+      <button type="submit" class="btn btn--primary" form="dienst-checks">Kompetenzen speichern</button>
+    </div>
   </div>
   <div th:replace="~{fragments/flash-messages :: alerts}"></div>
   <div th:replace="~{ausbildung/prompts :: prompts}"></div>
@@ -83,7 +86,9 @@
             <td class="training-check" th:each="person : ${dienst.persons}">
               <input th:if="${#lists.contains(line.personIds, person.personId)}"
                      type="checkbox" name="pick" th:value="${person.personId + ':' + line.id}"/>
-              <span th:unless="${#lists.contains(line.personIds, person.personId)}">–</span>
+              <input th:unless="${#lists.contains(line.personIds, person.personId)}"
+                     type="checkbox" checked disabled
+                     title="bereits erreicht" aria-label="bereits erreicht"/>
             </td>
           </tr>
           </tbody>
@@ -95,47 +100,6 @@
     </div>
   </form>
   <script th:src="@{/js/combo-suggest.js}" defer></script>
-  <script>
-    (function () {
-      function boxes(root) {
-        return root.querySelectorAll('input[name="pick"]');
-      }
-      function everyChecked(list) {
-        return list.length > 0 && Array.prototype.every.call(list, function (box) { return box.checked; });
-      }
-      function syncRow(row) {
-        var all = row.querySelector('.js-row-all');
-        if (all) {
-          all.checked = everyChecked(boxes(row));
-        }
-      }
-      function syncSection(section) {
-        var all = section.querySelector('.js-section-all');
-        if (all) {
-          all.checked = everyChecked(boxes(section));
-        }
-        section.querySelectorAll('tbody tr').forEach(syncRow);
-      }
-      document.querySelectorAll('.js-section-all').forEach(function (all) {
-        all.addEventListener('change', function () {
-          var section = all.closest('section');
-          boxes(section).forEach(function (box) { box.checked = all.checked; });
-          section.querySelectorAll('.js-row-all').forEach(function (rowAll) { rowAll.checked = all.checked; });
-        });
-      });
-      document.querySelectorAll('.js-row-all').forEach(function (all) {
-        all.addEventListener('change', function () {
-          var row = all.closest('tr');
-          boxes(row).forEach(function (box) { box.checked = all.checked; });
-          syncSection(all.closest('section'));
-        });
-      });
-      document.querySelectorAll('input[name="pick"]').forEach(function (box) {
-        box.addEventListener('change', function () {
-          syncSection(box.closest('section'));
-        });
-      });
-    })();
-  </script>
+  <script th:src="@{/js/ausbildung-checks.js(v='20261229a')}" defer></script>
 </main>
 </html>

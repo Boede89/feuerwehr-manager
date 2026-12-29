@@ -20,6 +20,10 @@
          th:href="@{/ausbildung/personen/{id}(id=${page.person.id}, unit=${unitId})}">Fertig</a>
       <a class="btn btn--outline btn--sm"
          th:href="@{/ausbildung/personen/{id}/pdf(id=${page.person.id}, unit=${unitId})}">Drucken</a>
+      <button type="submit" class="btn btn--primary" form="person-checks"
+              th:if="${canWrite and !editing}">Ausgewählte speichern</button>
+      <button type="submit" class="btn btn--primary" form="person-edit"
+              th:if="${editing}">Änderungen speichern</button>
     </div>
   </div>
   <div th:replace="~{fragments/flash-messages :: alerts}"></div>
@@ -104,7 +108,7 @@
         <label for="achievedOn">Datum</label>
         <input id="achievedOn" name="achievedOn" type="date" required th:value="${today}"/>
       </div>
-      <p class="hint form-group--full">Gilt für alle neu gesetzten Haken. Einzelne Zeilen können unten zusätzlich gewählt werden.</p>
+      <p class="hint form-group--full">Gilt für alle neu gesetzten Haken. „Alle in diesem Abschnitt“ setzt die offenen Kompetenzen des Abschnitts.</p>
       <div class="form-group--full">
         <button type="submit" class="btn btn--primary">Ausgewählte speichern</button>
       </div>
@@ -113,8 +117,15 @@
 
   <section class="card mt-md" th:each="section : ${page.sections}">
     <div class="card__header">
-      <span th:text="${section.title}">Erste Hilfe</span>
-      <span class="text-subtle text-xs" th:text="${section.level.description()}">Grundlagenausbildung Basis</span>
+      <span>
+        <span th:text="${section.title}">Erste Hilfe</span>
+        <span class="text-subtle text-xs" th:text="${section.level.description()}">Grundlagenausbildung Basis</span>
+      </span>
+      <label class="text-xs"
+             th:if="${((canWrite and !editing) or editing) and !section.lines.?[!satisfied].isEmpty()}">
+        <input type="checkbox" class="js-section-all"/>
+        Alle in diesem Abschnitt
+      </label>
     </div>
     <div class="card__body card__body--flush">
       <table class="data-table">
@@ -173,6 +184,13 @@
       </table>
     </div>
   </section>
+  <div class="mt-md" th:if="${canWrite and !editing}">
+    <button type="submit" class="btn btn--primary" form="person-checks">Ausgewählte speichern</button>
+  </div>
+  <div class="mt-md" th:if="${editing}">
+    <button type="submit" class="btn btn--primary" form="person-edit">Änderungen speichern</button>
+  </div>
   <script th:src="@{/js/combo-suggest.js}" defer></script>
+  <script th:src="@{/js/ausbildung-checks.js(v='20261229a')}" defer></script>
 </main>
 </html>
