@@ -1815,6 +1815,7 @@ public class BerichteController {
                     && report.getStatus() == IncidentReportStatus.ENTWURF) {
                 try {
                     einsatzAppIncidentService.applyStoredIncidentData(unitId, report.getDiveraAlarmId());
+                    einsatzberichtService.repairIncidentPersonnelLinks(unitId, report.getId());
                     report = einsatzberichtService.requireReport(unitId, report.getId());
                     reportId = report.getId();
                 } catch (Exception e) {

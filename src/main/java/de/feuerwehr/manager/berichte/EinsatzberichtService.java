@@ -371,10 +371,10 @@ public class EinsatzberichtService {
                 }
                 rowByRefId.put(refId, row);
                 sourceByRefId.put(refId, row.getSource());
-                if (row.isUsesPa() && isEligiblePersonId(paEligiblePersonIds, row.getPerson(), refId)) {
+                if (row.isUsesPa()) {
                     paByRefId.put(refId, true);
                 }
-                if (row.isUsesCsa() && isEligiblePersonId(csaEligiblePersonIds, row.getPerson(), refId)) {
+                if (row.isUsesCsa()) {
                     csaByRefId.put(refId, true);
                 }
                 if (row.getPerson() != null
@@ -1729,6 +1729,17 @@ public class EinsatzberichtService {
 
     private KraefteFahrzeugeState.KraeftePersonView toUcrPersonView(
             long refId, long ucrId, String displayName, int sortOrder) {
+        return toUcrPersonView(refId, ucrId, displayName, sortOrder, null, false, false);
+    }
+
+    private KraefteFahrzeugeState.KraeftePersonView toUcrPersonView(
+            long refId,
+            long ucrId,
+            String displayName,
+            int sortOrder,
+            IncidentVehicleCrewRole vehicleRole,
+            boolean usesPa,
+            boolean usesCsa) {
         String label = displayName != null && !displayName.isBlank()
                 ? displayName
                 : IncidentPersonnelRefs.displayNameForUcr(ucrId);
@@ -1737,9 +1748,9 @@ public class EinsatzberichtService {
                 label,
                 Besatzungsstaerke.QualTier.MANNSCHAFT.name(),
                 sortOrder,
-                null,
-                false,
-                false,
+                vehicleRole != null ? vehicleRole.name() : null,
+                usesPa,
+                usesCsa,
                 "divera",
                 null,
                 String.valueOf(ucrId),
@@ -1764,12 +1775,35 @@ public class EinsatzberichtService {
                     row != null ? row.getDisplayName() : null,
                     displayNameSnapshots != null ? displayNameSnapshots.get(refId) : null,
                     IncidentPersonnelRefs.displayNameForUcr(ucrId));
-            return toUcrPersonView(refId, ucrId, displayName, sortOrderByRefId.getOrDefault(refId, 0));
+            if (isPlaceholderDiveraDisplayName(displayName) && row != null && row.getPerson() != null) {
+                displayName = row.getPerson().anwesenheitDisplayName();
+            }
+            String qual = Besatzungsstaerke.QualTier.MANNSCHAFT.name();
+            if (row != null && row.getPerson() != null && row.getPerson().getAnonymizedAt() == null) {
+                qual = Besatzungsstaerke.qualTier(row.getPerson()).name();
+            }
+            return new KraefteFahrzeugeState.KraeftePersonView(
+                    refId,
+                    displayName,
+                    qual,
+                    sortOrderByRefId.getOrDefault(refId, 0),
+                    vehicleRole != null ? vehicleRole.name() : null,
+                    usesPa,
+                    usesCsa,
+                    poolSourceFor(row != null ? row.getSource() : source),
+                    row != null && row.getPerson() != null && row.getPerson().getAnonymizedAt() == null
+                            ? unitLabelForPerson(row.getPerson(), reportUnitId)
+                            : null,
+                    String.valueOf(ucrId),
+                    true);
         }
         IncidentReportPersonnel row = rowByRefId.get(refId);
         String snapshotName = firstNonBlank(
                 row != null ? row.getDisplayName() : null,
                 displayNameSnapshots != null ? displayNameSnapshots.get(refId) : null);
+        if (isPlaceholderDiveraDisplayName(snapshotName)) {
+            snapshotName = null;
+        }
         Person person = personById.get(refId);
         if (person != null && person.getAnonymizedAt() == null && snapshotName == null) {
             return toPersonView(
@@ -2441,13 +2475,15 @@ public class EinsatzberichtService {
             row.setSource(IncidentPersonnelSource.DIVERA);
             if (personOpt.isPresent()) {
                 Person person = personOpt.get();
-                if (!assigned.add(person.getId())) {
+                if (!assigned.add(resolvePersonKey(person))) {
                     continue;
                 }
                 row.setPerson(person);
                 row.setDisplayName(person.anwesenheitDisplayName());
+            } else if (hit.displayName() != null && !hit.displayName().isBlank()) {
+                row.setDisplayName(hit.displayName().trim());
             } else {
-                row.setDisplayName(hit.displayName() != null ? hit.displayName() : hit.ucrId());
+                row.setDisplayName(IncidentPersonnelRefs.displayNameForUcr(ucrId));
             }
             incidentReportPersonnelRepository.save(row);
         }
@@ -2460,8 +2496,7 @@ public class EinsatzberichtService {
         if (syntheticPersonId != null) {
             Optional<Person> synthetic = personRepository.findById(syntheticPersonId)
                     .filter(person -> person.getAnonymizedAt() == null)
-                    .filter(person -> person.getUnit() != null && person.getUnit().getId() == unitId)
-                    .filter(person -> person.isTestData() == testData);
+                    .filter(person -> person.getUnit() != null && person.getUnit().getId() == unitId);
             if (synthetic.isPresent()) {
                 return synthetic;
             }
@@ -2471,10 +2506,79 @@ public class EinsatzberichtService {
         if (ownUnit.isPresent()) {
             return ownUnit;
         }
+        if (testData) {
+            ownUnit = personRepository.findByUnitIdAndDiveraUcrId(unitId, ucr, false);
+            if (ownUnit.isPresent()) {
+                return ownUnit;
+            }
+        }
+        Optional<Person> anyTest = personRepository.findAllByDiveraUcrId(ucr, testData).stream()
+                .filter(person -> person.getUnit() != null && person.getUnit().getId() == unitId)
+                .findFirst();
+        if (anyTest.isPresent()) {
+            return anyTest;
+        }
+        if (testData) {
+            anyTest = personRepository.findAllByDiveraUcrId(ucr, false).stream()
+                    .filter(person -> person.getUnit() != null && person.getUnit().getId() == unitId)
+                    .findFirst();
+            if (anyTest.isPresent()) {
+                return anyTest;
+            }
+        }
         if (!berichteSettingsService.isForeignUnitPersonnelAllowed(unitId)) {
             return Optional.empty();
         }
         return personRepository.findAllByDiveraUcrId(ucr, testData).stream().findFirst();
+    }
+
+    /** Verknüpft DIVERA-UCR-Einträge im Entwurf mit echten Personen und Anzeigenamen. */
+    @Transactional
+    public void repairIncidentPersonnelLinks(long unitId, long reportId) {
+        IncidentReport report = requireReport(unitId, reportId);
+        if (report.getStatus() != IncidentReportStatus.ENTWURF) {
+            return;
+        }
+        boolean testData = testModeService.isEnabled();
+        for (IncidentReportPersonnel row : incidentReportPersonnelRepository.findByIncidentReportId(reportId)) {
+            if (row.getDiveraUcrId() == null || row.getDiveraUcrId().isBlank()) {
+                if (row.getPerson() != null && isPlaceholderDiveraDisplayName(row.getDisplayName())) {
+                    row.setDisplayName(row.getPerson().anwesenheitDisplayName());
+                    incidentReportPersonnelRepository.save(row);
+                }
+                continue;
+            }
+            long ucrId;
+            try {
+                ucrId = Long.parseLong(row.getDiveraUcrId().trim());
+            } catch (NumberFormatException e) {
+                continue;
+            }
+            Optional<Person> resolved = resolvePersonForDiveraUcr(unitId, ucrId, testData);
+            if (resolved.isEmpty() && row.getPerson() != null) {
+                resolved = Optional.of(row.getPerson());
+            }
+            resolved.ifPresent(person -> {
+                boolean changed = row.getPerson() == null || !Objects.equals(row.getPerson().getId(), person.getId());
+                String name = person.anwesenheitDisplayName();
+                if (name == null || name.isBlank()) {
+                    name = person.displayName();
+                }
+                if (row.getPerson() == null || changed) {
+                    row.setPerson(person);
+                }
+                if ((isPlaceholderDiveraDisplayName(row.getDisplayName())
+                                || row.getDisplayName() == null
+                                || row.getDisplayName().isBlank())
+                        && (name != null && !name.equals(row.getDisplayName()))) {
+                    row.setDisplayName(name);
+                    changed = true;
+                }
+                if (changed) {
+                    incidentReportPersonnelRepository.save(row);
+                }
+            });
+        }
     }
 
     private static Map<Long, String> displayNamesByUcr(DiveraAlarmDetails details, Map<Long, String> diveraUserNames) {
@@ -2580,6 +2684,13 @@ public class EinsatzberichtService {
 
     private boolean includeTestReports() {
         return testModeService.isEnabled();
+    }
+
+    private static long resolvePersonKey(Person person) {
+        if (person.getProductionSourceId() != null) {
+            return person.getProductionSourceId();
+        }
+        return person.getId();
     }
 
     private static boolean isEligiblePersonId(Set<Long> eligibleIds, Person person, long refId) {

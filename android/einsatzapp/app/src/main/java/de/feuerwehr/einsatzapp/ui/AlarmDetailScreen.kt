@@ -721,7 +721,11 @@ private fun PersonalPane(
                                     .padding(horizontal = 10.dp, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Column(Modifier.weight(1f)) {
+                                Row(
+                                    Modifier.weight(1f),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
                                     Text(person.name, fontWeight = FontWeight.Medium)
                                     CrewBadgeRow(person)
                                 }
@@ -806,7 +810,7 @@ private fun CrewBadgeRow(person: de.feuerwehr.einsatzapp.data.PersonHitDto) {
         if (person.usesCsa) add("CSA")
     }
     if (badges.isEmpty()) return
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 4.dp)) {
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         badges.forEach { badge ->
             Text(
                 badge,
@@ -854,23 +858,19 @@ private fun CrewRoleDialog(
                 Text(if (person.vehicleRole == "MASCHINIST") "Maschinist entfernen" else "Maschinist", fontSize = 18.sp)
             }
         }
-        if (person.paEligible || person.usesPa) {
-            Button(
-                onClick = { onSetPa(!person.usesPa) },
-                modifier = Modifier.fillMaxWidth().height(52.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = FeuerwehrRot),
-            ) {
-                Text(if (person.usesPa) "PA entfernen" else "PA", fontSize = 18.sp)
-            }
+        Button(
+            onClick = { onSetPa(!person.usesPa) },
+            modifier = Modifier.fillMaxWidth().height(52.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = FeuerwehrRot),
+        ) {
+            Text(if (person.usesPa) "PA entfernen" else "PA", fontSize = 18.sp)
         }
-        if (person.csaEligible || person.usesCsa) {
-            Button(
-                onClick = { onSetCsa(!person.usesCsa) },
-                modifier = Modifier.fillMaxWidth().height(52.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = FeuerwehrRot),
-            ) {
-                Text(if (person.usesCsa) "CSA entfernen" else "CSA", fontSize = 18.sp)
-            }
+        Button(
+            onClick = { onSetCsa(!person.usesCsa) },
+            modifier = Modifier.fillMaxWidth().height(52.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = FeuerwehrRot),
+        ) {
+            Text(if (person.usesCsa) "CSA entfernen" else "CSA", fontSize = 18.sp)
         }
         OutlinedButton(
             onClick = onUnassign,

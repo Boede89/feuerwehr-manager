@@ -199,8 +199,8 @@ public class EinsatzAppIncidentService {
                 hiddenPersons.add(new HiddenPerson(hiddenPerson.getId(), tabletName(hiddenPerson)));
             }
         }
-        java.util.Set<Long> paEligible = atemschutzService.listPaEligiblePersonIds(unitId);
-        java.util.Set<Long> csaEligible = atemschutzService.listCsaEligiblePersonIds(unitId);
+        java.util.Set<Long> paEligible = expandEligiblePersonIds(persons, atemschutzService.listPaEligiblePersonIds(unitId));
+        java.util.Set<Long> csaEligible = expandEligiblePersonIds(persons, atemschutzService.listCsaEligiblePersonIds(unitId));
 
         Map<Long, Long> vehicleByPerson = new HashMap<>();
         Map<Long, EinsatzappAlarmCrew> crewByPerson = new HashMap<>();
@@ -414,7 +414,7 @@ public class EinsatzAppIncidentService {
         requireAlarm(unitId, alarmId);
         EinsatzappAlarmCrew row = requireAssignedCrew(unitId, alarmId, personId);
         Person person = personRepository.findById(personId).orElse(null);
-        if (enabled && !isEligible(person, atemschutzService.listPaEligiblePersonIds(unitId))) {
+        if (enabled && !isPaOrCsaEligible(person, atemschutzService.listPaEligiblePersonIds(unitId))) {
             throw new IllegalArgumentException("Diese Person ist nicht PA-berechtigt");
         }
         row.setUsesPa(enabled);
@@ -427,7 +427,7 @@ public class EinsatzAppIncidentService {
         requireAlarm(unitId, alarmId);
         EinsatzappAlarmCrew row = requireAssignedCrew(unitId, alarmId, personId);
         Person person = personRepository.findById(personId).orElse(null);
-        if (enabled && !isEligible(person, atemschutzService.listCsaEligiblePersonIds(unitId))) {
+        if (enabled && !isPaOrCsaEligible(person, atemschutzService.listCsaEligiblePersonIds(unitId))) {
             throw new IllegalArgumentException("Diese Person ist nicht CSA-berechtigt");
         }
         row.setUsesCsa(enabled);
@@ -618,6 +618,7 @@ public class EinsatzAppIncidentService {
 
     /** Übernimmt App-Besatzung und Kurzbericht, sobald der Einsatzbericht-Entwurf existiert. */
     public void applyStoredIncidentData(long unitId, long alarmId) {
+        repairDraftPersonnel(unitId, alarmId);
         syncCrewToDraftReport(unitId, alarmId);
         berichtRepository.findById(new EinsatzappBericht.Key(unitId, alarmId)).ifPresent(bericht -> {
             if (bericht.getKurzbericht() == null || bericht.getKurzbericht().isBlank()) {
@@ -639,6 +640,8 @@ public class EinsatzAppIncidentService {
         }
         IncidentReport report = draft.get();
         List<EinsatzappAlarmCrew> crew = crewRepository.findByUnitIdAndAlarmId(unitId, alarmId);
+        List<IncidentReportPersonnel> personnel = incidentReportPersonnelRepository.findByIncidentReportId(report.getId());
+        repairPersonnelRows(unitId, personnel);
         if (crew.isEmpty()) {
             return;
         }
@@ -654,7 +657,6 @@ public class EinsatzAppIncidentService {
                 reportVehicleByName.put(row.getVehicleName(), row);
             }
         }
-        List<IncidentReportPersonnel> personnel = incidentReportPersonnelRepository.findByIncidentReportId(report.getId());
         java.util.Set<Long> hiddenIds = new java.util.HashSet<>();
         for (EinsatzappAlarmHiddenPerson hidden : hiddenPersonRepository.findByUnitIdAndAlarmId(unitId, alarmId)) {
             hiddenIds.add(hidden.getPersonId());
@@ -706,10 +708,16 @@ public class EinsatzAppIncidentService {
             if (row == null) {
                 row = new IncidentReportPersonnel();
                 row.setIncidentReport(report);
-                row.setPerson(person);
-                row.setDisplayName(person.anwesenheitDisplayName());
                 row.setSource(IncidentPersonnelSource.MANUAL);
                 personnel.add(row);
+            }
+            row.setPerson(person);
+            row.setDisplayName(person.anwesenheitDisplayName());
+            String linkedUcr = VehicleTestPersonnelIds.ucrFor(person);
+            if (linkedUcr != null) {
+                row.setDiveraUcrId(linkedUcr);
+            } else if (person.getDiveraUcrId() != null && !person.getDiveraUcrId().isBlank()) {
+                row.setDiveraUcrId(person.getDiveraUcrId().trim());
             }
             row.setIncidentReportVehicle(reportVehicle);
             if (assignment.getVehicleRole() != null && !assignment.getVehicleRole().isBlank()) {
@@ -751,6 +759,81 @@ public class EinsatzAppIncidentService {
         return null;
     }
 
+    private void repairDraftPersonnel(long unitId, long alarmId) {
+        draftReport(unitId, alarmId).ifPresent(report ->
+                repairPersonnelRows(unitId, incidentReportPersonnelRepository.findByIncidentReportId(report.getId())));
+    }
+
+    private void repairPersonnelRows(long unitId, List<IncidentReportPersonnel> personnel) {
+        for (IncidentReportPersonnel row : personnel) {
+            Person person = row.getPerson();
+            if (person == null && row.getDiveraUcrId() != null && !row.getDiveraUcrId().isBlank()) {
+                person = resolvePersonByUcr(unitId, row.getDiveraUcrId().trim());
+            }
+            if (person == null) {
+                continue;
+            }
+            boolean changed = false;
+            if (row.getPerson() == null || !samePerson(row.getPerson(), person)) {
+                row.setPerson(person);
+                changed = true;
+            }
+            String displayName = person.anwesenheitDisplayName();
+            if (displayName != null
+                    && !displayName.isBlank()
+                    && (row.getDisplayName() == null
+                            || row.getDisplayName().isBlank()
+                            || row.getDisplayName().startsWith("DIVERA UCR "))) {
+                row.setDisplayName(displayName);
+                changed = true;
+            }
+            if (changed) {
+                incidentReportPersonnelRepository.save(row);
+            }
+        }
+    }
+
+    private Person resolvePersonByUcr(long unitId, String ucr) {
+        try {
+            long ucrId = Long.parseLong(ucr);
+            Long syntheticId = VehicleTestPersonnelIds.personIdFromSyntheticUcr(ucrId);
+            if (syntheticId != null) {
+                Person synthetic = personRepository.findById(syntheticId).orElse(null);
+                if (synthetic != null
+                        && synthetic.getAnonymizedAt() == null
+                        && synthetic.getUnit() != null
+                        && synthetic.getUnit().getId() == unitId) {
+                    return preferFormPerson(synthetic);
+                }
+            }
+        } catch (NumberFormatException ignored) {
+            // weiter mit der gespeicherten UCR suchen
+        }
+        boolean testData = testModeService.isEnabled();
+        Person match = personRepository.findByUnitIdAndDiveraUcrId(unitId, ucr, testData).orElse(null);
+        if (match == null) {
+            match = personRepository.findByUnitIdAndDiveraUcrId(unitId, ucr, !testData).orElse(null);
+        }
+        return match != null ? preferFormPerson(match) : null;
+    }
+
+    private Person preferFormPerson(Person person) {
+        if (person == null) {
+            return null;
+        }
+        boolean testData = testModeService.isEnabled();
+        if (person.isTestData() == testData) {
+            return person;
+        }
+        if (testData && person.getId() != null) {
+            return personRepository.findShadowByProductionSourceId(person.getId()).orElse(person);
+        }
+        if (!testData && person.getProductionSourceId() != null) {
+            return personRepository.findById(person.getProductionSourceId()).orElse(person);
+        }
+        return person;
+    }
+
     private static IncidentReportPersonnel findPersonnelRow(List<IncidentReportPersonnel> personnel, Person person) {
         for (IncidentReportPersonnel row : personnel) {
             if (samePerson(row.getPerson(), person)) {
@@ -761,6 +844,14 @@ public class EinsatzAppIncidentService {
             String ucr = person.getDiveraUcrId().trim();
             for (IncidentReportPersonnel row : personnel) {
                 if (row.getDiveraUcrId() != null && ucr.equals(row.getDiveraUcrId().trim())) {
+                    return row;
+                }
+            }
+        }
+        String syntheticUcr = VehicleTestPersonnelIds.ucrFor(person);
+        if (syntheticUcr != null) {
+            for (IncidentReportPersonnel row : personnel) {
+                if (row.getDiveraUcrId() != null && syntheticUcr.equals(row.getDiveraUcrId().trim())) {
                     return row;
                 }
             }
@@ -1068,6 +1159,47 @@ public class EinsatzAppIncidentService {
                 crew != null && crew.isUsesCsa(),
                 isEligible(person, paEligible),
                 isEligible(person, csaEligible));
+    }
+
+    private static java.util.Set<Long> expandEligiblePersonIds(List<Person> persons, java.util.Set<Long> eligibleIds) {
+        java.util.Set<Long> expanded = new java.util.HashSet<>();
+        if (eligibleIds != null) {
+            expanded.addAll(eligibleIds);
+        }
+        if (persons == null) {
+            return expanded;
+        }
+        for (Person person : persons) {
+            if (person.getId() == null) {
+                continue;
+            }
+            if (expanded.contains(person.getId())
+                    || (person.getProductionSourceId() != null && expanded.contains(person.getProductionSourceId()))) {
+                expanded.add(person.getId());
+                if (person.getProductionSourceId() != null) {
+                    expanded.add(person.getProductionSourceId());
+                }
+            }
+        }
+        return expanded;
+    }
+
+    private boolean isPaOrCsaEligible(Person person, java.util.Set<Long> eligibleIds) {
+        if (isEligible(person, eligibleIds)) {
+            return true;
+        }
+        if (person == null || person.getId() == null || eligibleIds == null) {
+            return false;
+        }
+        Person shadow = personRepository.findShadowByProductionSourceId(person.getId()).orElse(null);
+        if (isEligible(shadow, eligibleIds)) {
+            return true;
+        }
+        if (person.getProductionSourceId() != null) {
+            Person production = personRepository.findById(person.getProductionSourceId()).orElse(null);
+            return isEligible(production, eligibleIds);
+        }
+        return false;
     }
 
     private static boolean isEligible(Person person, java.util.Set<Long> eligibleIds) {
