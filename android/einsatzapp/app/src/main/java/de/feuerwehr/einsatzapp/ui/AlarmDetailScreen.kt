@@ -31,6 +31,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -282,39 +284,37 @@ fun AlarmDetailScreen(
                             }
                             TabCountBadge(badgeCount)
                         }
-                    }
-                }
-            }
-        }
-        if (incidentPicker && openAlarms.size > 1) {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .background(Color.White)
-                    .padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text("Einsatz wählen", fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
-                openAlarms.forEach { alarm ->
-                    val selectedAlarm = alarm.id == alarmId
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .background(
-                                if (selectedAlarm) Color(0xFFFEE2E2) else FeuerwehrBg,
-                                RoundedCornerShape(10.dp),
-                            )
-                            .clickable {
-                                incidentPicker = false
-                                if (alarm.id != alarmId) {
-                                    onSelectAlarm(alarm.id)
+                        if (item == IncidentTab.EINSATZ) {
+                            DropdownMenu(
+                                expanded = incidentPicker && openAlarms.size > 1,
+                                onDismissRequest = { incidentPicker = false },
+                            ) {
+                                openAlarms.forEach { alarm ->
+                                    val selectedAlarm = alarm.id == alarmId
+                                    DropdownMenuItem(
+                                        text = {
+                                            Column {
+                                                Text(
+                                                    alarm.title ?: "Einsatz",
+                                                    fontWeight = if (selectedAlarm) FontWeight.Bold else FontWeight.SemiBold,
+                                                )
+                                                if (!alarm.address.isNullOrBlank()) {
+                                                    Text(alarm.address, color = FeuerwehrTextMuted, fontSize = 13.sp)
+                                                }
+                                            }
+                                        },
+                                        onClick = {
+                                            incidentPicker = false
+                                            if (alarm.id != alarmId) {
+                                                onSelectAlarm(alarm.id)
+                                            }
+                                        },
+                                        modifier = Modifier.background(
+                                            if (selectedAlarm) Color(0xFFFEE2E2) else Color.Transparent,
+                                        ),
+                                    )
                                 }
                             }
-                            .padding(12.dp),
-                    ) {
-                        Text(alarm.title ?: "Einsatz", fontWeight = FontWeight.SemiBold)
-                        if (!alarm.address.isNullOrBlank()) {
-                            Text(alarm.address, color = FeuerwehrTextMuted)
                         }
                     }
                 }
