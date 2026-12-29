@@ -10,7 +10,9 @@ import de.feuerwehr.einsatzapp.data.CredentialStore
 import de.feuerwehr.einsatzapp.data.DiveraAlarmSummary
 import de.feuerwehr.einsatzapp.data.FeuerwehrApiClient
 import de.feuerwehr.einsatzapp.data.ServerConfigStore
+import de.feuerwehr.einsatzapp.data.ForceLogout
 import de.feuerwehr.einsatzapp.data.SessionExpiredException
+import de.feuerwehr.einsatzapp.data.SessionRevokedException
 import de.feuerwehr.einsatzapp.data.SessionRefreshHelper
 import de.feuerwehr.einsatzapp.data.SessionStore
 import de.feuerwehr.einsatzapp.fcm.AlarmNotificationHelper
@@ -198,6 +200,10 @@ class MainViewModel(
                 _statusMessage.value = response.message ?: "Einsätze nicht verfügbar"
             }
         }.onFailure { error ->
+            if (error is SessionRevokedException) {
+                forceLogoutLocally(error.message)
+                return
+            }
             if (error is SessionExpiredException && retryOnExpired && trySilentReLogin()) {
                 refreshAlarmsLocked(retryOnExpired = false)
                 return
@@ -220,9 +226,19 @@ class MainViewModel(
         val check = withContext(Dispatchers.IO) {
             FeuerwehrApiClient.instance.fetchSession(baseUrl, current.sessionCookie)
         }
+        if (check.exceptionOrNull() is SessionRevokedException) {
+            forceLogoutLocally(check.exceptionOrNull()?.message)
+            return
+        }
         if (check.exceptionOrNull() is SessionExpiredException) {
             trySilentReLogin()
         }
+    }
+
+    private suspend fun forceLogoutLocally(message: String?) {
+        ForceLogout.run(appContext)
+        _alarms.value = emptyList()
+        _statusMessage.value = message ?: "Dieses Gerät wurde abgemeldet."
     }
 
     private suspend fun trySilentReLogin(): Boolean {

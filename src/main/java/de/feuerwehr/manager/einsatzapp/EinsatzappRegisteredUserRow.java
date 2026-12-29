@@ -11,4 +11,5 @@ public record EinsatzappRegisteredUserRow(
         String deviceSummary,
         Instant firstRegisteredAt,
         Instant lastSeenAt,
-        boolean pushEligible) {}
+        boolean pushEligible,
+        boolean revoked) {}

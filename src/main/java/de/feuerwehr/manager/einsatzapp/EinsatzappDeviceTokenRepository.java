@@ -4,8 +4,6 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Query;
-import org.springframework.data.repository.query.Param;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -35,4 +33,8 @@ public interface EinsatzappDeviceTokenRepository extends JpaRepository<Einsatzap
     @Modifying
     @Query("DELETE FROM EinsatzappDeviceToken t WHERE t.user.id = :userId AND t.fcmToken = :token")
     int deleteByUserIdAndFcmToken(@Param("userId") long userId, @Param("token") String token);
+
+    @Modifying
+    @Query("DELETE FROM EinsatzappDeviceToken t WHERE t.user.id = :userId AND t.unit.id = :unitId")
+    int deleteByUserIdAndUnitId(@Param("userId") long userId, @Param("unitId") long unitId);
 }

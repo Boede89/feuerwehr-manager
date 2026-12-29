@@ -4,8 +4,10 @@ import android.content.Context
 import com.google.firebase.messaging.FirebaseMessaging
 import de.feuerwehr.einsatzapp.data.CredentialStore
 import de.feuerwehr.einsatzapp.data.FeuerwehrApiClient
+import de.feuerwehr.einsatzapp.data.ForceLogout
 import de.feuerwehr.einsatzapp.data.ServerConfigStore
 import de.feuerwehr.einsatzapp.data.SessionRefreshHelper
+import de.feuerwehr.einsatzapp.data.SessionRevokedException
 import de.feuerwehr.einsatzapp.data.SessionStore
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.tasks.await
@@ -30,12 +32,16 @@ object DeviceRegistrationHelper {
         val token = FirebaseMessaging.getInstance().token.await()
         sessionStore.saveFcmToken(token)
         val baseUrl = ServerConfigStore(context).currentServerBaseUrl()
-        FeuerwehrApiClient.instance.registerDevice(
+        val registered = FeuerwehrApiClient.instance.registerDevice(
             baseUrl = baseUrl,
             sessionCookie = session.sessionCookie,
             unitId = session.unitId,
             fcmToken = token,
             deviceLabel = credentials.deviceName,
-        ).getOrThrow()
+        )
+        if (registered.exceptionOrNull() is SessionRevokedException) {
+            ForceLogout.run(context)
+        }
+        registered.getOrThrow()
     }
 }

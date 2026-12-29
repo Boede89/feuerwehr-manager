@@ -63,7 +63,9 @@ import de.feuerwehr.einsatzapp.data.FeuerwehrApiClient
 import de.feuerwehr.einsatzapp.data.IncidentDetailResponse
 import de.feuerwehr.einsatzapp.data.RosterPersonDto
 import de.feuerwehr.einsatzapp.data.ServerConfigStore
+import de.feuerwehr.einsatzapp.data.ForceLogout
 import de.feuerwehr.einsatzapp.data.SessionExpiredException
+import de.feuerwehr.einsatzapp.data.SessionRevokedException
 import de.feuerwehr.einsatzapp.data.SessionRefreshHelper
 import de.feuerwehr.einsatzapp.data.SessionStore
 import kotlinx.coroutines.flow.first
@@ -132,6 +134,10 @@ fun AlarmDetailScreen(
         val first = withContext(Dispatchers.IO) {
             FeuerwehrApiClient.instance.fetchIncident(base, active.sessionCookie, active.unitId, alarmId)
         }
+        if (first.exceptionOrNull() is SessionRevokedException) {
+            ForceLogout.run(context)
+            return first
+        }
         if (first.exceptionOrNull() !is SessionExpiredException) {
             return first
         }
@@ -179,7 +185,13 @@ fun AlarmDetailScreen(
     fun runAction(onSuccess: (() -> Unit)? = null, block: suspend () -> Unit) {
         scope.launch {
             val result = runCatching { block() }
-            result.onFailure { error = it.message }
+            result.onFailure { failure ->
+                if (failure is SessionRevokedException) {
+                    ForceLogout.run(context)
+                } else {
+                    error = failure.message
+                }
+            }
             if (result.isSuccess) {
                 error = null
                 onSuccess?.invoke()
@@ -913,8 +925,11 @@ private suspend fun sendLocationIfPossible(context: android.content.Context, ses
     val base = ServerConfigStore(context).currentServerBaseUrl()
     val active = SessionStore(context).session.first() ?: session
     withContext(Dispatchers.IO) {
-        FeuerwehrApiClient.instance.sendPosition(
+        val sent = FeuerwehrApiClient.instance.sendPosition(
             base, active.sessionCookie, active.unitId, location.latitude, location.longitude,
         )
+        if (sent.exceptionOrNull() is SessionRevokedException) {
+            ForceLogout.run(context)
+        }
     }
 }

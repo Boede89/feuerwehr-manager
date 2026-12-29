@@ -1,5 +1,6 @@
 package de.feuerwehr.manager.api;
 
+import de.feuerwehr.manager.einsatzapp.EinsatzAppRevocationService;
 import de.feuerwehr.manager.security.AppUserDetails;
 import de.feuerwehr.manager.security.TotpSessionKeys;
 import de.feuerwehr.manager.user.User;
@@ -35,6 +36,7 @@ public class AppLoginRestController {
     private final AuthenticationManager authenticationManager;
     private final UserRepository userRepository;
     private final UserService userService;
+    private final EinsatzAppRevocationService revocationService;
     private final SecurityContextRepository securityContextRepository =
             new HttpSessionSecurityContextRepository();
 
@@ -55,6 +57,14 @@ public class AppLoginRestController {
             Authentication auth = authenticationManager.authenticate(
                     new UsernamePasswordAuthenticationToken(body.username().trim(), body.password()));
             AppUserDetails details = (AppUserDetails) auth.getPrincipal();
+            if (revocationService.isRevoked(details.getUserId())) {
+                SecurityContextHolder.clearContext();
+                return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                        .body(Map.of(
+                                "success", false,
+                                "revoked", true,
+                                "message", EinsatzAppRevocationService.REVOKED_MESSAGE));
+            }
             User user = userRepository.findById(details.getUserId()).orElseThrow();
             if (user.isTotpEnabled() && user.getTotpSecret() != null && !user.getTotpSecret().isBlank()) {
                 HttpSession session = request.getSession();

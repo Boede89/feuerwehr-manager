@@ -17,13 +17,19 @@ class PushMessagingService : FirebaseMessagingService() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override fun onMessageReceived(message: RemoteMessage) {
+        val type = message.data["type"] ?: "divera_alarm"
+        if (type == "force_logout") {
+            runBlocking {
+                de.feuerwehr.einsatzapp.data.ForceLogout.run(this@PushMessagingService)
+            }
+            return
+        }
         val sessionActive = runBlocking {
             SessionStore(this@PushMessagingService).session.first() != null
         }
         if (!sessionActive) {
             return
         }
-        val type = message.data["type"] ?: "divera_alarm"
         val alarmId = message.data["alarmId"]?.toLongOrNull() ?: 0L
         if (alarmId <= 0L) {
             return

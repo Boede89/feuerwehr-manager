@@ -302,6 +302,10 @@ class FeuerwehrApiClient {
                 .build()
             downloadHttp.newCall(request).execute().use { response ->
                 if (response.code == 401 || response.code == 403) {
+                    val raw = response.body?.string().orEmpty()
+                    if (isRevokedResponse(raw)) {
+                        throw SessionRevokedException(revokedMessage(raw))
+                    }
                     throw SessionExpiredException()
                 }
                 if (!response.isSuccessful) {
@@ -340,13 +344,16 @@ class FeuerwehrApiClient {
             .build()
 
     private fun <T> parseJson(response: Response, type: Class<T>): T {
+        val raw = response.body?.string().orEmpty().trim()
         if (response.code == 401 || response.code == 403) {
+            if (isRevokedResponse(raw)) {
+                throw SessionRevokedException(revokedMessage(raw))
+            }
             throw SessionExpiredException()
         }
         if (response.code in 300..399) {
             throw SessionExpiredException("Sitzung abgelaufen — bitte erneut anmelden")
         }
-        val raw = response.body?.string().orEmpty().trim()
         if (raw.isEmpty() || (!raw.startsWith("{") && !raw.startsWith("["))) {
             if (raw.contains("<html", ignoreCase = true) || raw.contains("<!DOCTYPE", ignoreCase = true)) {
                 throw SessionExpiredException("Sitzung abgelaufen — bitte erneut anmelden")
@@ -355,6 +362,21 @@ class FeuerwehrApiClient {
         }
         return moshi.adapter(type).fromJson(raw)
             ?: throw IllegalStateException("Ungültige Server-Antwort")
+    }
+
+    private fun isRevokedResponse(raw: String): Boolean {
+        return raw.contains("\"revoked\":true") || raw.contains("\"revoked\": true")
+    }
+
+    private fun revokedMessage(raw: String): String {
+        val marker = "\"message\":\""
+        val start = raw.indexOf(marker)
+        if (start < 0) {
+            return "Dieses Gerät wurde abgemeldet."
+        }
+        val from = start + marker.length
+        val end = raw.indexOf('"', from)
+        return if (end > from) raw.substring(from, end) else "Dieses Gerät wurde abgemeldet."
     }
 
     private fun extractSessionCookie(setCookies: List<String>): String? {

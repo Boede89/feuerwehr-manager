@@ -6,6 +6,7 @@ import de.feuerwehr.manager.einsatzapp.FcmProperties;
 import de.feuerwehr.manager.security.ApiAuthenticationEntryPoint;
 import de.feuerwehr.manager.security.AppUserDetailsService;
 import de.feuerwehr.manager.security.AuditLogoutSuccessHandler;
+import de.feuerwehr.manager.security.EinsatzAppRevocationFilter;
 import de.feuerwehr.manager.security.IdleLogoutFilter;
 import de.feuerwehr.manager.security.MustChangePasswordFilter;
 import de.feuerwehr.manager.security.RfidAuthenticationProvider;
@@ -72,7 +73,8 @@ public class SecurityConfig {
             TotpAuthenticationSuccessHandler totpAuthenticationSuccessHandler,
             ApiAuthenticationEntryPoint apiAuthenticationEntryPoint,
             AuditService auditService,
-            MustChangePasswordFilter mustChangePasswordFilter)
+            MustChangePasswordFilter mustChangePasswordFilter,
+            EinsatzAppRevocationFilter einsatzAppRevocationFilter)
             throws Exception {
         http.authenticationManager(authenticationManager);
         http
@@ -156,6 +158,7 @@ public class SecurityConfig {
                         new IdleLogoutFilter(testModeLogoutHandler, auditService),
                         BasicAuthenticationFilter.class)
                 .addFilterAfter(mustChangePasswordFilter, IdleLogoutFilter.class)
+                .addFilterAfter(einsatzAppRevocationFilter, MustChangePasswordFilter.class)
                 .addFilterAfter(new CsrfCookieFilter(), BasicAuthenticationFilter.class);
 
         return http.build();

@@ -25,6 +25,8 @@ public class EinsatzAppSettingsService {
     private final EinsatzappPushLogRepository pushLogRepository;
     private final FcmConfigService fcmConfigService;
     private final UserPermissionService userPermissionService;
+    private final EinsatzappUserRevocationRepository revocationRepository;
+    private final EinsatzAppRevocationService revocationService;
 
     @Transactional
     public UnitEinsatzappSettings ensureSettings(long unitId) {
@@ -86,8 +88,9 @@ public class EinsatzAppSettingsService {
         List<EinsatzappRegisteredUserRow> rows = new ArrayList<>();
         for (AggregatedUserDevices agg : byUser.values()) {
             User user = agg.user();
-            boolean pushEligible =
-                    userPermissionService.hasPermission(AppUserDetails.from(user), unitId, "einsatzapp.read");
+            boolean revoked = revocationRepository.existsByUserIdAndUnitId(user.getId(), unitId);
+            boolean pushEligible = !revoked
+                    && userPermissionService.hasPermission(AppUserDetails.from(user), unitId, "einsatzapp.read");
             rows.add(new EinsatzappRegisteredUserRow(
                     user.getId(),
                     user.getUsername(),
@@ -96,7 +99,24 @@ public class EinsatzAppSettingsService {
                     agg.deviceSummary(),
                     agg.firstRegisteredAt(),
                     agg.lastSeenAt(),
-                    pushEligible));
+                    pushEligible,
+                    revoked));
+        }
+        for (EinsatzappUserRevocation revocation : revocationRepository.findByUnitIdWithUser(unitId)) {
+            User user = revocation.getUser();
+            if (user == null || user.getAnonymizedAt() != null || byUser.containsKey(user.getId())) {
+                continue;
+            }
+            rows.add(new EinsatzappRegisteredUserRow(
+                    user.getId(),
+                    user.getUsername(),
+                    user.getDisplayName(),
+                    0,
+                    "Abgemeldet",
+                    null,
+                    revocation.getRevokedAt(),
+                    false,
+                    true));
         }
         rows.sort((a, b) -> {
             int byName = a.displayName().compareToIgnoreCase(b.displayName());
@@ -116,6 +136,9 @@ public class EinsatzAppSettingsService {
     @Transactional
     public EinsatzappDeviceToken registerDevice(
             long userId, long unitId, String fcmToken, String deviceLabel, String platform) {
+        if (revocationService.isRevoked(userId)) {
+            throw new IllegalArgumentException(EinsatzAppRevocationService.REVOKED_MESSAGE);
+        }
         if (fcmToken == null || fcmToken.isBlank()) {
             throw new IllegalArgumentException("FCM-Token fehlt.");
         }

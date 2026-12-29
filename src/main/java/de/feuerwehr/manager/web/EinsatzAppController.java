@@ -1,6 +1,7 @@
 package de.feuerwehr.manager.web;
 
 import de.feuerwehr.manager.einsatzapp.EinsatzAppReleaseService;
+import de.feuerwehr.manager.einsatzapp.EinsatzAppRevocationService;
 import de.feuerwehr.manager.einsatzapp.EinsatzAppSettingsService;
 import de.feuerwehr.manager.einsatzapp.EinsatzAppVehicleTestAlarmService;
 import de.feuerwehr.manager.einsatzapp.EinsatzAppVehicleTestAlarmService.StartRequest;
@@ -43,6 +44,7 @@ public class EinsatzAppController {
     private final EinsatzAppSettingsService einsatzAppSettingsService;
     private final EinsatzAppVehicleTestAlarmService vehicleTestAlarmService;
     private final EinsatzAppReleaseService releaseService;
+    private final EinsatzAppRevocationService revocationService;
 
     @GetMapping
     public String index(
@@ -118,6 +120,46 @@ public class EinsatzAppController {
         } catch (IllegalArgumentException e) {
             return ResponseEntity.notFound().build();
         }
+    }
+
+    @PostMapping("/users/{userId}/revoke")
+    public String revokeUser(
+            @AuthenticationPrincipal AppUserDetails actor,
+            @PathVariable long userId,
+            @RequestParam(name = "unit") long unitId,
+            RedirectAttributes redirectAttributes) {
+        try {
+            accessControlService.requireSuperAdmin(actor);
+            accessControlService.requireUnitAccess(actor, unitId);
+            requireModuleEnabled(unitId);
+            revocationService.revoke(unitId, userId);
+            redirectAttributes.addFlashAttribute("saved", true);
+            redirectAttributes.addFlashAttribute(
+                    "message", "Der App-Benutzer wurde abgemeldet. Das Tablet erhält keine Einsatzdaten mehr.");
+        } catch (IllegalArgumentException e) {
+            redirectAttributes.addFlashAttribute("error", e.getMessage());
+        }
+        return "redirect:/einsatzapp?unit=" + unitId;
+    }
+
+    @PostMapping("/users/{userId}/allow")
+    public String allowUser(
+            @AuthenticationPrincipal AppUserDetails actor,
+            @PathVariable long userId,
+            @RequestParam(name = "unit") long unitId,
+            RedirectAttributes redirectAttributes) {
+        try {
+            accessControlService.requireSuperAdmin(actor);
+            accessControlService.requireUnitAccess(actor, unitId);
+            requireModuleEnabled(unitId);
+            revocationService.allowAgain(unitId, userId);
+            redirectAttributes.addFlashAttribute("saved", true);
+            redirectAttributes.addFlashAttribute(
+                    "message", "Der App-Benutzer darf sich wieder anmelden.");
+        } catch (IllegalArgumentException e) {
+            redirectAttributes.addFlashAttribute("error", e.getMessage());
+        }
+        return "redirect:/einsatzapp?unit=" + unitId;
     }
 
     @PostMapping("/test-alarm-phone")

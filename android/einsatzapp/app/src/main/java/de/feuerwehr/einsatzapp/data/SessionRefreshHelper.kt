@@ -11,9 +11,12 @@ object SessionRefreshHelper {
         val serverConfigStore = ServerConfigStore(context)
         val sessionStore = SessionStore(context)
         val baseUrl = serverConfigStore.currentServerBaseUrl()
-        val (loginResponse, cookie) = FeuerwehrApiClient.instance
-            .login(baseUrl, credentials.username, credentials.password)
-            .getOrNull() ?: return false
+        val loginResult = FeuerwehrApiClient.instance.login(baseUrl, credentials.username, credentials.password)
+        if (loginResult.exceptionOrNull() is SessionRevokedException) {
+            ForceLogout.run(context)
+            return false
+        }
+        val (loginResponse, cookie) = loginResult.getOrNull() ?: return false
         if (loginResponse.totpRequired) {
             return false
         }
