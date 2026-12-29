@@ -284,7 +284,7 @@ private fun PushSettingsTab() {
 
         PushToggleCard(
             title = "App bei Alarm automatisch öffnen",
-            description = "Wechselt bei einem Alarm direkt in den Einsatzbildschirm, auch wenn der Alarmton aus ist. Aus: die App bleibt, wo sie ist.",
+            description = "Wechselt bei einem Alarm direkt in den Einsatzbildschirm, auch wenn der Alarmton aus ist. Ist bereits ein Einsatz geöffnet, bleibt dieser sichtbar und es erscheint ein Hinweis. Aus: die App bleibt, wo sie ist.",
             checked = prefs.autoOpenOnAlarm,
             onCheckedChange = { enabled ->
                 scope.launch { pushStore.setAutoOpenOnAlarm(enabled) }

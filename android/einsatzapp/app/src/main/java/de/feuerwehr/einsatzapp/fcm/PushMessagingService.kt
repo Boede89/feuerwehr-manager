@@ -73,9 +73,16 @@ class PushMessagingService : FirebaseMessagingService() {
                 scheduleRepeats = prefs.alarmPushEnabled,
             )
         }
-        if (alarmId != 999_001L && prefs.autoOpenOnAlarm) {
-            de.feuerwehr.einsatzapp.data.AlarmOpenBus.publish(alarmId)
-            AlarmLaunchHelper.launchIncident(this, alarmId)
+        if (alarmId != 999_001L) {
+            de.feuerwehr.einsatzapp.data.AlarmOpenBus.publish(
+                alarmId = alarmId,
+                title = title,
+                address = body,
+                openRequested = prefs.autoOpenOnAlarm,
+            )
+            if (prefs.autoOpenOnAlarm) {
+                AlarmLaunchHelper.launchIncident(this, alarmId, title, body)
+            }
         }
         serviceScope.launch {
             refreshAlarmsIfLoggedIn()
@@ -112,5 +119,7 @@ class PushMessagingService : FirebaseMessagingService() {
 
     companion object {
         const val EXTRA_ALARM_ID = "alarm_id"
+        const val EXTRA_ALARM_TITLE = "alarm_title"
+        const val EXTRA_ALARM_ADDRESS = "alarm_address"
     }
 }

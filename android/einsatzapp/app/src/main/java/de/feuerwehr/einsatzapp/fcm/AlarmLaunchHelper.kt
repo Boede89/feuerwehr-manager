@@ -18,13 +18,24 @@ object AlarmLaunchHelper {
 
     private val retryHandler = Handler(Looper.getMainLooper())
 
-    fun launchIncident(context: Context, alarmId: Long) {
+    fun launchIncident(
+        context: Context,
+        alarmId: Long,
+        title: String? = null,
+        address: String? = null,
+    ) {
         if (alarmId <= 0L || alarmId == 999_001L) return
         AlarmOpenStore.save(context, alarmId)
         wakeScreen(context)
         val intent = Intent(context, MainActivity::class.java).apply {
             action = "de.feuerwehr.einsatzapp.OPEN_ALARM"
             putExtra(PushMessagingService.EXTRA_ALARM_ID, alarmId)
+            if (!title.isNullOrBlank()) {
+                putExtra(PushMessagingService.EXTRA_ALARM_TITLE, title)
+            }
+            if (!address.isNullOrBlank()) {
+                putExtra(PushMessagingService.EXTRA_ALARM_ADDRESS, address)
+            }
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or
                 Intent.FLAG_ACTIVITY_SINGLE_TOP or
                 Intent.FLAG_ACTIVITY_CLEAR_TOP or

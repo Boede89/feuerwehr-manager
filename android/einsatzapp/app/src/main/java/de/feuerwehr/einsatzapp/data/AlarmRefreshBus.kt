@@ -14,18 +14,35 @@ object AlarmRefreshBus {
     }
 }
 
-/** Neuer Einsatz soll die Einsatzansicht sofort öffnen. */
-object AlarmOpenBus {
-    private val _alarmId = MutableStateFlow(0L)
-    val alarmId: StateFlow<Long> = _alarmId.asStateFlow()
+data class IncomingAlarmNotice(
+    val alarmId: Long,
+    val title: String? = null,
+    val address: String? = null,
+    val openRequested: Boolean = false,
+)
 
-    fun publish(alarmId: Long) {
+/** Neuer Einsatz ist eingegangen — Öffnen oder Hinweis, je nach aktuellem Bildschirm. */
+object AlarmOpenBus {
+    private val _notice = MutableStateFlow<IncomingAlarmNotice?>(null)
+    val notice: StateFlow<IncomingAlarmNotice?> = _notice.asStateFlow()
+
+    fun publish(
+        alarmId: Long,
+        title: String? = null,
+        address: String? = null,
+        openRequested: Boolean = false,
+    ) {
         if (alarmId > 0L) {
-            _alarmId.value = alarmId
+            _notice.value = IncomingAlarmNotice(
+                alarmId = alarmId,
+                title = title,
+                address = address,
+                openRequested = openRequested,
+            )
         }
     }
 
     fun consume() {
-        _alarmId.value = 0L
+        _notice.value = null
     }
 }
