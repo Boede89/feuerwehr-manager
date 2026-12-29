@@ -9,9 +9,11 @@ import android.location.LocationManager
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -590,6 +592,7 @@ private fun EinsatzPane(detail: IncidentDetailResponse) {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun PersonalPane(
     detail: IncidentDetailResponse,
@@ -609,6 +612,7 @@ private fun PersonalPane(
     onUnhide: (Long) -> Unit,
 ) {
     var menuPerson by remember { mutableStateOf<de.feuerwehr.einsatzapp.data.PersonHitDto?>(null) }
+    var hidePerson by remember { mutableStateOf<Pair<Long, String>?>(null) }
     val selectedName = detail.vehicles.firstOrNull { it.vehicleId == selectedVehicleId }?.name
         ?: detail.defaultVehicleName
         ?: "kein Fahrzeug"
@@ -669,6 +673,7 @@ private fun PersonalPane(
                                 assignedVehicleId = assigned?.vehicleId,
                                 assignedVehicleName = assigned?.vehicleName,
                                 assignedColor = vehicleTileColor(detail.vehicles, assigned?.vehicleId),
+                                onLongPress = { hidePerson = person.personId to person.name },
                             ) {
                                 if (assigned != null && assigned.vehicleId == selectedVehicleId) {
                                     menuPerson = assigned
@@ -682,7 +687,7 @@ private fun PersonalPane(
                 } else {
                     Text("Rückmeldung", fontWeight = FontWeight.SemiBold)
                     Text(
-                        "Tippen weist $selectedName zu. Erneut tippen öffnet das Menü.",
+                        "Tippen weist $selectedName zu. Erneut tippen öffnet das Menü. Lange drücken entfernt die Person.",
                         color = FeuerwehrTextMuted,
                         fontSize = 12.sp,
                     )
@@ -703,32 +708,26 @@ private fun PersonalPane(
                                     .fillMaxWidth()
                                     .padding(vertical = 4.dp)
                                     .background(assignedColor ?: Color.Transparent, RoundedCornerShape(10.dp))
-                                    .clickable {
-                                        if (person.vehicleId == selectedVehicleId) {
-                                            menuPerson = person
-                                        } else {
-                                            onAssign(person.personId)
-                                        }
-                                    }
+                                    .combinedClickable(
+                                        onClick = {
+                                            if (person.vehicleId == selectedVehicleId) {
+                                                menuPerson = person
+                                            } else {
+                                                onAssign(person.personId)
+                                            }
+                                        },
+                                        onLongClick = { hidePerson = person.personId to person.name },
+                                    )
                                     .padding(horizontal = 10.dp, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Column(Modifier.weight(1f)) {
                                     Text(person.name, fontWeight = FontWeight.Medium)
-                                    val badges = crewBadges(person)
-                                    if (badges.isNotBlank()) {
-                                        Text(badges, color = FeuerwehrRot, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                                    }
+                                    CrewBadgeRow(person)
                                 }
                                 Text(person.statusLabel ?: "", color = FeuerwehrTextMuted)
                                 Spacer(Modifier.width(8.dp))
                                 Text(person.vehicleName ?: "", color = FeuerwehrRot, fontWeight = FontWeight.SemiBold)
-                                if (person.vehicleId == null || person.vehicleId == 0L) {
-                                    Spacer(Modifier.width(8.dp))
-                                    TextButton(onClick = { onHide(person.personId) }) {
-                                        Text("Nicht da", color = FeuerwehrRot, fontSize = 14.sp)
-                                    }
-                                }
                             }
                         }
                         if (detail.hiddenPersons.isNotEmpty()) {
@@ -776,23 +775,50 @@ private fun PersonalPane(
                 menuPerson = null
                 onUnassign(selectedMenuPerson.personId)
             },
-            onHide = {
-                menuPerson = null
-                onHide(selectedMenuPerson.personId)
-            },
         )
+    }
+    val pendingHide = hidePerson
+    if (pendingHide != null) {
+        AppDialog(
+            title = pendingHide.second,
+            onDismissRequest = { hidePerson = null },
+            confirmLabel = "Entfernen",
+            onConfirm = {
+                hidePerson = null
+                onHide(pendingHide.first)
+            },
+            dismissLabel = "Abbrechen",
+            onDismiss = { hidePerson = null },
+        ) {
+            AppDialogBodyText("Person aus der Personalliste entfernen?")
+        }
     }
 }
 
-private fun crewBadges(person: de.feuerwehr.einsatzapp.data.PersonHitDto): String {
-    val parts = mutableListOf<String>()
-    when (person.vehicleRole) {
-        "EINHEITSFUEHRER" -> parts.add("EF")
-        "MASCHINIST" -> parts.add("Ma")
+@Composable
+private fun CrewBadgeRow(person: de.feuerwehr.einsatzapp.data.PersonHitDto) {
+    val badges = buildList {
+        when (person.vehicleRole) {
+            "EINHEITSFUEHRER" -> add("EF")
+            "MASCHINIST" -> add("MA")
+        }
+        if (person.usesPa) add("PA")
+        if (person.usesCsa) add("CSA")
     }
-    if (person.usesPa) parts.add("PA")
-    if (person.usesCsa) parts.add("CSA")
-    return parts.joinToString(" · ")
+    if (badges.isEmpty()) return
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 4.dp)) {
+        badges.forEach { badge ->
+            Text(
+                badge,
+                color = Color.White,
+                fontWeight = FontWeight.Bold,
+                fontSize = 13.sp,
+                modifier = Modifier
+                    .background(FeuerwehrRot, RoundedCornerShape(6.dp))
+                    .padding(horizontal = 8.dp, vertical = 2.dp),
+            )
+        }
+    }
 }
 
 @Composable
@@ -804,7 +830,6 @@ private fun CrewRoleDialog(
     onSetPa: (Boolean) -> Unit,
     onSetCsa: (Boolean) -> Unit,
     onUnassign: () -> Unit,
-    onHide: () -> Unit,
 ) {
     val onVehicle = selectedVehicleId > 0
     AppDialog(
@@ -854,16 +879,10 @@ private fun CrewRoleDialog(
         ) {
             Text("Zuordnung entfernen", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
         }
-        OutlinedButton(
-            onClick = onHide,
-            modifier = Modifier.fillMaxWidth().height(52.dp),
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = FeuerwehrText),
-        ) {
-            Text("Nicht erschienen", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-        }
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun PersonSearchRow(
     person: RosterPersonDto,
@@ -871,6 +890,7 @@ private fun PersonSearchRow(
     assignedVehicleId: Long?,
     assignedVehicleName: String?,
     assignedColor: Color?,
+    onLongPress: () -> Unit,
     onAdd: () -> Unit,
 ) {
     Row(
@@ -878,7 +898,7 @@ private fun PersonSearchRow(
             .fillMaxWidth()
             .padding(vertical = 4.dp)
             .background(assignedColor ?: Color.Transparent, RoundedCornerShape(10.dp))
-            .clickable(onClick = onAdd)
+            .combinedClickable(onClick = onAdd, onLongClick = onLongPress)
             .padding(horizontal = 10.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

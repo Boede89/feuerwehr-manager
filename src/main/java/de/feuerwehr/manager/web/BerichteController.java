@@ -43,6 +43,7 @@ import de.feuerwehr.manager.berichte.UnitBerichteSettings;
 import de.feuerwehr.manager.berichte.VehicleEquipmentView;
 import de.feuerwehr.manager.pdf.PdfDownloadResponse;
 import de.feuerwehr.manager.divera.DiveraEinsatzberichtSyncService;
+import de.feuerwehr.manager.einsatzapp.EinsatzAppIncidentService;
 import de.feuerwehr.manager.berichte.KraefteFahrzeugeState;
 import de.feuerwehr.manager.atemschutz.AtemschutzService;
 import de.feuerwehr.manager.print.CupsPrintService;
@@ -94,6 +95,7 @@ public class BerichteController {
     private final EinsatzberichtService einsatzberichtService;
     private final EinsatzberichtPdfService einsatzberichtPdfService;
     private final DiveraEinsatzberichtSyncService diveraEinsatzberichtSyncService;
+    private final EinsatzAppIncidentService einsatzAppIncidentService;
     private final AnwesenheitslisteService anwesenheitslisteService;
     private final AnwesenheitslistePdfService anwesenheitslistePdfService;
     private final AnwesenheitslisteTerminSyncService anwesenheitslisteTerminSyncService;
@@ -1804,6 +1806,20 @@ public class BerichteController {
                 } catch (Exception e) {
                     log.warn(
                             "Meldender aus Leitstellen-PDF für Einsatzbericht {} fehlgeschlagen: {}",
+                            report.getId(),
+                            e.getMessage());
+                }
+            }
+            if (report != null
+                    && report.getDiveraAlarmId() != null
+                    && report.getStatus() == IncidentReportStatus.ENTWURF) {
+                try {
+                    einsatzAppIncidentService.applyStoredIncidentData(unitId, report.getDiveraAlarmId());
+                    report = einsatzberichtService.requireReport(unitId, report.getId());
+                    reportId = report.getId();
+                } catch (Exception e) {
+                    log.warn(
+                            "Einsatz-App-Besatzung für Einsatzbericht {} fehlgeschlagen: {}",
                             report.getId(),
                             e.getMessage());
                 }

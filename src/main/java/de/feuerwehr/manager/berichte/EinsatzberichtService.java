@@ -371,10 +371,10 @@ public class EinsatzberichtService {
                 }
                 rowByRefId.put(refId, row);
                 sourceByRefId.put(refId, row.getSource());
-                if (row.isUsesPa() && paEligiblePersonIds.contains(refId)) {
+                if (row.isUsesPa() && isEligiblePersonId(paEligiblePersonIds, row.getPerson(), refId)) {
                     paByRefId.put(refId, true);
                 }
-                if (row.isUsesCsa() && csaEligiblePersonIds.contains(refId)) {
+                if (row.isUsesCsa() && isEligiblePersonId(csaEligiblePersonIds, row.getPerson(), refId)) {
                     csaByRefId.put(refId, true);
                 }
                 if (row.getPerson() != null
@@ -2580,6 +2580,22 @@ public class EinsatzberichtService {
 
     private boolean includeTestReports() {
         return testModeService.isEnabled();
+    }
+
+    private static boolean isEligiblePersonId(Set<Long> eligibleIds, Person person, long refId) {
+        if (eligibleIds == null || eligibleIds.isEmpty()) {
+            return false;
+        }
+        if (eligibleIds.contains(refId)) {
+            return true;
+        }
+        if (person == null) {
+            return false;
+        }
+        if (person.getId() != null && eligibleIds.contains(person.getId())) {
+            return true;
+        }
+        return person.getProductionSourceId() != null && eligibleIds.contains(person.getProductionSourceId());
     }
 
     private void ensureWritableReportInTestMode(IncidentReport report) {

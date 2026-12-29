@@ -647,6 +647,9 @@ public class EinsatzAppIncidentService {
         for (IncidentReportVehicle row : incidentReportVehicleRepository.findByIncidentReportId(report.getId())) {
             if (row.getVehicle() != null) {
                 reportVehicleByUnitVehicle.put(row.getVehicle().getId(), row);
+                if (row.getVehicle().getProductionSourceId() != null) {
+                    reportVehicleByUnitVehicle.putIfAbsent(row.getVehicle().getProductionSourceId(), row);
+                }
             } else if (row.getVehicleName() != null) {
                 reportVehicleByName.put(row.getVehicleName(), row);
             }
@@ -682,7 +685,7 @@ public class EinsatzAppIncidentService {
                 if (vehicle == null) {
                     continue;
                 }
-                reportVehicle = reportVehicleByUnitVehicle.get(vehicle.getId());
+                reportVehicle = findReportVehicle(reportVehicleByUnitVehicle, vehicle);
                 if (reportVehicle == null) {
                     reportVehicle = new IncidentReportVehicle();
                     reportVehicle.setIncidentReport(report);
@@ -691,20 +694,20 @@ public class EinsatzAppIncidentService {
                     reportVehicle.setInvolved(true);
                     reportVehicle = incidentReportVehicleRepository.save(reportVehicle);
                     reportVehicleByUnitVehicle.put(vehicle.getId(), reportVehicle);
+                    if (vehicle.getProductionSourceId() != null) {
+                        reportVehicleByUnitVehicle.putIfAbsent(vehicle.getProductionSourceId(), reportVehicle);
+                    }
                 } else if (!reportVehicle.isInvolved()) {
                     reportVehicle.setInvolved(true);
                     incidentReportVehicleRepository.save(reportVehicle);
                 }
             }
-            IncidentReportPersonnel row = personnel.stream()
-                    .filter(p -> p.getPerson() != null && p.getPerson().getId().equals(person.getId()))
-                    .findFirst()
-                    .orElse(null);
+            IncidentReportPersonnel row = findPersonnelRow(personnel, person);
             if (row == null) {
                 row = new IncidentReportPersonnel();
                 row.setIncidentReport(report);
                 row.setPerson(person);
-                row.setDisplayName(person.displayName());
+                row.setDisplayName(person.anwesenheitDisplayName());
                 row.setSource(IncidentPersonnelSource.MANUAL);
                 personnel.add(row);
             }
@@ -725,9 +728,67 @@ public class EinsatzAppIncidentService {
     }
 
     private Optional<IncidentReport> draftReport(long unitId, long alarmId) {
-        return incidentReportRepository
+        Optional<IncidentReport> draft = incidentReportRepository
                 .findByUnitIdAndDiveraAlarmId(unitId, alarmId, testModeService.isEnabled())
                 .filter(report -> report.getStatus() == IncidentReportStatus.ENTWURF);
+        if (draft.isPresent()) {
+            return draft;
+        }
+        return incidentReportRepository
+                .findByUnitIdAndDiveraAlarmId(unitId, alarmId, true)
+                .filter(report -> report.getStatus() == IncidentReportStatus.ENTWURF);
+    }
+
+    private static IncidentReportVehicle findReportVehicle(
+            Map<Long, IncidentReportVehicle> reportVehicleByUnitVehicle, Vehicle vehicle) {
+        IncidentReportVehicle row = reportVehicleByUnitVehicle.get(vehicle.getId());
+        if (row != null) {
+            return row;
+        }
+        if (vehicle.getProductionSourceId() != null) {
+            return reportVehicleByUnitVehicle.get(vehicle.getProductionSourceId());
+        }
+        return null;
+    }
+
+    private static IncidentReportPersonnel findPersonnelRow(List<IncidentReportPersonnel> personnel, Person person) {
+        for (IncidentReportPersonnel row : personnel) {
+            if (samePerson(row.getPerson(), person)) {
+                return row;
+            }
+        }
+        if (person.getDiveraUcrId() != null && !person.getDiveraUcrId().isBlank()) {
+            String ucr = person.getDiveraUcrId().trim();
+            for (IncidentReportPersonnel row : personnel) {
+                if (row.getDiveraUcrId() != null && ucr.equals(row.getDiveraUcrId().trim())) {
+                    return row;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static boolean samePersonId(Person person, long personId) {
+        if (person == null || person.getId() == null) {
+            return false;
+        }
+        if (person.getId() == personId) {
+            return true;
+        }
+        return person.getProductionSourceId() != null && person.getProductionSourceId() == personId;
+    }
+
+    private static boolean samePerson(Person left, Person right) {
+        if (left == null || right == null || left.getId() == null || right.getId() == null) {
+            return false;
+        }
+        if (left.getId().equals(right.getId())) {
+            return true;
+        }
+        if (left.getProductionSourceId() != null && left.getProductionSourceId().equals(right.getId())) {
+            return true;
+        }
+        return right.getProductionSourceId() != null && right.getProductionSourceId().equals(left.getId());
     }
 
     private List<VehicleStatus> vehicleStatuses(long unitId, List<Vehicle> vehicles, GeoPoint scene, GeoPoint station) {
@@ -1042,7 +1103,7 @@ public class EinsatzAppIncidentService {
     private void clearReportAssignment(long unitId, long alarmId, long personId) {
         draftReport(unitId, alarmId).ifPresent(report -> {
             for (IncidentReportPersonnel row : incidentReportPersonnelRepository.findByIncidentReportId(report.getId())) {
-                if (row.getPerson() != null && row.getPerson().getId() == personId) {
+                if (row.getPerson() != null && samePersonId(row.getPerson(), personId)) {
                     row.setIncidentReportVehicle(null);
                     row.setVehicleRole(null);
                     row.setUsesPa(false);
