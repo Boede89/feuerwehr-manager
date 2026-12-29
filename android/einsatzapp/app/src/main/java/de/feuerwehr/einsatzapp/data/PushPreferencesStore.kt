@@ -15,6 +15,9 @@ class PushPreferencesStore(private val context: Context) {
 
     val preferences: Flow<PushPreferences> = context.appDataStore.data.map { prefs ->
         PushPreferences(
+            alarmPushEnabled = prefs[KEY_ALARM_PUSH_ENABLED] ?: true,
+            rueckmeldungPushEnabled = prefs[KEY_RUECKMELDUNG_PUSH_ENABLED] ?: true,
+            autoOpenOnAlarm = prefs[KEY_AUTO_OPEN_ON_ALARM] ?: true,
             overrideAndroidTones = prefs[KEY_OVERRIDE_ANDROID_TONES] ?: true,
             alarmToneUri = prefs[KEY_ALARM_TONE_URI] ?: defaultAlarmToneUri(),
             alarmRepeatCount = prefs[KEY_ALARM_REPEAT_COUNT] ?: DEFAULT_REPEAT_COUNT,
@@ -24,6 +27,18 @@ class PushPreferencesStore(private val context: Context) {
     }
 
     suspend fun current(): PushPreferences = preferences.first()
+
+    suspend fun setAlarmPushEnabled(enabled: Boolean) {
+        context.appDataStore.edit { it[KEY_ALARM_PUSH_ENABLED] = enabled }
+    }
+
+    suspend fun setRueckmeldungPushEnabled(enabled: Boolean) {
+        context.appDataStore.edit { it[KEY_RUECKMELDUNG_PUSH_ENABLED] = enabled }
+    }
+
+    suspend fun setAutoOpenOnAlarm(enabled: Boolean) {
+        context.appDataStore.edit { it[KEY_AUTO_OPEN_ON_ALARM] = enabled }
+    }
 
     suspend fun setOverrideAndroidTones(enabled: Boolean) {
         context.appDataStore.edit { it[KEY_OVERRIDE_ANDROID_TONES] = enabled }
@@ -48,6 +63,9 @@ class PushPreferencesStore(private val context: Context) {
     }
 
     data class PushPreferences(
+        val alarmPushEnabled: Boolean,
+        val rueckmeldungPushEnabled: Boolean,
+        val autoOpenOnAlarm: Boolean,
         val overrideAndroidTones: Boolean,
         val alarmToneUri: String,
         val alarmRepeatCount: Int,
@@ -69,6 +87,9 @@ class PushPreferencesStore(private val context: Context) {
         const val MIN_ALARM_VOLUME_PERCENT = 0
         const val MAX_ALARM_VOLUME_PERCENT = 100
 
+        private val KEY_ALARM_PUSH_ENABLED = booleanPreferencesKey("push_alarm_enabled")
+        private val KEY_RUECKMELDUNG_PUSH_ENABLED = booleanPreferencesKey("push_rueckmeldung_enabled")
+        private val KEY_AUTO_OPEN_ON_ALARM = booleanPreferencesKey("push_auto_open_on_alarm")
         private val KEY_OVERRIDE_ANDROID_TONES = booleanPreferencesKey("push_override_android_tones")
         private val KEY_ALARM_TONE_URI = stringPreferencesKey("push_alarm_tone_uri")
         private val KEY_ALARM_REPEAT_COUNT = intPreferencesKey("push_alarm_repeat_count")

@@ -2,6 +2,7 @@ package de.feuerwehr.einsatzapp.fcm
 
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
+import de.feuerwehr.einsatzapp.data.PushPreferencesStore
 import de.feuerwehr.einsatzapp.data.ServerConfigStore
 import de.feuerwehr.einsatzapp.data.SessionStore
 import kotlinx.coroutines.CoroutineScope
@@ -23,11 +24,32 @@ class PushMessagingService : FirebaseMessagingService() {
             return
         }
         val type = message.data["type"] ?: "divera_alarm"
+        val alarmId = message.data["alarmId"]?.toLongOrNull() ?: 0L
+        if (alarmId <= 0L) {
+            return
+        }
+        val prefs = runBlocking { PushPreferencesStore(this@PushMessagingService).current() }
+        if (type == "rueckmeldung") {
+            if (!prefs.rueckmeldungPushEnabled) {
+                return
+            }
+            val title = message.data["title"] ?: "Neue Rückmeldung"
+            val body = message.data["body"] ?: "Neue Rückmeldung"
+            AlarmNotificationHelper.showRueckmeldung(
+                context = this,
+                alarmId = alarmId,
+                title = title,
+                body = body,
+            )
+            return
+        }
         if (type != "divera_alarm" && type != "manual_alarm") {
             return
         }
-        val alarmId = message.data["alarmId"]?.toLongOrNull() ?: 0L
-        if (alarmId <= 0L) {
+        if (!prefs.alarmPushEnabled) {
+            serviceScope.launch {
+                refreshAlarmsIfLoggedIn()
+            }
             return
         }
         val defaultBody = if (type == "manual_alarm") "Neuer Einsatz" else "Neuer DIVERA-Einsatz"
@@ -39,7 +61,7 @@ class PushMessagingService : FirebaseMessagingService() {
             title = title,
             body = body,
         )
-        if (alarmId != 999_001L) {
+        if (alarmId != 999_001L && prefs.autoOpenOnAlarm) {
             de.feuerwehr.einsatzapp.data.AlarmOpenBus.publish(alarmId)
             AlarmLaunchHelper.launchIncident(this, alarmId)
         }

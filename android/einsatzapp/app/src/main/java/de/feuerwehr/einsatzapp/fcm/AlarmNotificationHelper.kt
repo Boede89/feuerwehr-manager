@@ -80,7 +80,7 @@ object AlarmNotificationHelper {
           .setShowWhen(true)
           .setOnlyAlertOnce(false)
           .setDefaults(NotificationCompat.DEFAULT_VIBRATE or NotificationCompat.DEFAULT_LIGHTS)
-      if (!isTest) {
+      if (!isTest && prefs.autoOpenOnAlarm) {
           builder.setFullScreenIntent(pending, true)
       }
 
@@ -98,6 +98,47 @@ object AlarmNotificationHelper {
 
       if (!isTest && scheduleRepeats && prefs.alarmRepeatCount > 0) {
           AlarmRepeatScheduler.schedule(context, alarmId, title, body, prefs.alarmRepeatCount)
+      }
+  }
+
+  fun showRueckmeldung(
+      context: Context,
+      alarmId: Long,
+      title: String,
+      body: String,
+  ) {
+      val prefs = runBlocking { PushPreferencesStore(context).current() }
+      NotificationChannelHelper.syncChannels(context, prefs)
+      val intent = Intent(context, MainActivity::class.java).apply {
+          action = "de.feuerwehr.einsatzapp.OPEN_ALARM"
+          putExtra(PushMessagingService.EXTRA_ALARM_ID, alarmId)
+          flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+              Intent.FLAG_ACTIVITY_SINGLE_TOP or
+              Intent.FLAG_ACTIVITY_CLEAR_TOP
+      }
+      val notificationId = notificationIdFor(alarmId) + 17_000
+      val pending = PendingIntent.getActivity(
+          context,
+          notificationId,
+          intent,
+          PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+      )
+      val builder = NotificationCompat.Builder(context, NotificationChannelHelper.CHANNEL_RUECKMELDUNGEN)
+          .setSmallIcon(R.drawable.ic_launcher_foreground)
+          .setContentTitle(title)
+          .setContentText(body)
+          .setStyle(NotificationCompat.BigTextStyle().bigText(body).setBigContentTitle(title))
+          .setPriority(NotificationCompat.PRIORITY_HIGH)
+          .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+          .setAutoCancel(true)
+          .setContentIntent(pending)
+          .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+          .setShowWhen(true)
+          .setDefaults(NotificationCompat.DEFAULT_ALL)
+      if (DeviceRegistrar.hasNotificationPermission(context)) {
+          runCatching {
+              NotificationManagerCompat.from(context).notify(notificationId, builder.build())
+          }
       }
   }
 

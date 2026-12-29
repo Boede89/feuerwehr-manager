@@ -70,6 +70,36 @@ public class EinsatzAppPushService {
         tryDispatch(unitId, details, true, true, vehicleIds);
     }
 
+    @Transactional
+    public void dispatchRueckmeldung(long unitId, long alarmId, Long senderUserId, String vehicleLabel, String text) {
+        if (alarmId <= 0 || text == null || text.isBlank()) {
+            return;
+        }
+        if (!moduleSettingsService.isEnabled(AppModule.EINSATZAPP, unitId) || !einsatzAppSettingsService.isPushEnabled(unitId)) {
+            return;
+        }
+        if (!fcmPushClient.isAvailable()) {
+            return;
+        }
+        List<String> tokens = resolveTargetTokens(unitId, null, senderUserId);
+        if (tokens.isEmpty()) {
+            return;
+        }
+        String title = "Neue Rückmeldung";
+        String body = rueckmeldungBody(vehicleLabel, text);
+        FcmPushClient.FcmSendResult result = fcmPushClient.sendRueckmeldungNotification(tokens, title, body, alarmId);
+        if (!result.invalidTokens().isEmpty()) {
+            deviceTokenRepository.deleteByFcmTokenIn(result.invalidTokens());
+        }
+        log.info(
+                "[Einsatz-App] Rückmeldungs-Push unit={} alarm={} targets={} sent={} failed={}",
+                unitId,
+                alarmId,
+                tokens.size(),
+                result.successCount(),
+                result.failureCount());
+    }
+
     private void tryDispatch(long unitId, DiveraAlarmDetails details, boolean force, boolean manualAlarm) {
         tryDispatch(unitId, details, force, manualAlarm, null);
     }
@@ -169,13 +199,20 @@ public class EinsatzAppPushService {
     }
 
     private List<String> resolveTargetTokens(long unitId) {
-        return resolveTargetTokens(unitId, null);
+        return resolveTargetTokens(unitId, null, null);
     }
 
     private List<String> resolveTargetTokens(long unitId, java.util.Set<Long> vehicleIds) {
+        return resolveTargetTokens(unitId, vehicleIds, null);
+    }
+
+    private List<String> resolveTargetTokens(long unitId, java.util.Set<Long> vehicleIds, Long excludeUserId) {
         List<String> tokens = new ArrayList<>();
         for (EinsatzappDeviceToken row : deviceTokenRepository.findByUnitId(unitId)) {
             if (row.getUser() == null || row.getFcmToken() == null || row.getFcmToken().isBlank()) {
+                continue;
+            }
+            if (excludeUserId != null && excludeUserId.equals(row.getUser().getId())) {
                 continue;
             }
             if (vehicleIds != null && !vehicleIds.isEmpty()) {
@@ -203,6 +240,17 @@ public class EinsatzAppPushService {
             return text.length() > 180 ? text.substring(0, 177) + "…" : text;
         }
         return manualAlarm ? "Neuer Einsatz" : "Neuer DIVERA-Einsatz";
+    }
+
+    private static String rueckmeldungBody(String vehicleLabel, String text) {
+        String message = text.trim();
+        if (message.length() > 180) {
+            message = message.substring(0, 177) + "…";
+        }
+        if (vehicleLabel != null && !vehicleLabel.isBlank()) {
+            return vehicleLabel.trim() + ": " + message;
+        }
+        return message;
     }
 
     private void logPush(

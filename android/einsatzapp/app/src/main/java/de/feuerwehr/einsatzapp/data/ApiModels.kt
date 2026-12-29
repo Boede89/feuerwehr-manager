@@ -108,6 +108,7 @@ data class RueckmeldungDto(
     val time: String? = null,
     val text: String? = null,
     val vehicleLabel: String? = null,
+    val userId: Long? = null,
 )
 
 data class PhotoDto(

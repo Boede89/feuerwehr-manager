@@ -221,6 +221,9 @@ private fun PushSettingsTab() {
     val pushStore = remember { PushPreferencesStore(context) }
     val prefs by pushStore.preferences.collectAsState(
         initial = PushPreferencesStore.PushPreferences(
+            alarmPushEnabled = true,
+            rueckmeldungPushEnabled = true,
+            autoOpenOnAlarm = true,
             overrideAndroidTones = true,
             alarmToneUri = PushPreferencesStore.defaultAlarmToneUri(),
             alarmRepeatCount = PushPreferencesStore.DEFAULT_REPEAT_COUNT,
@@ -254,6 +257,33 @@ private fun PushSettingsTab() {
             "Wie bei DIVERA 24/7 können Sie den Alarmton in der App wählen und Android-Systemtöne überschreiben.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+        PushToggleCard(
+            title = "Alarmierung",
+            description = "Bei einem neuen Einsatz Push und Alarmton. Aus: kein Alarmton.",
+            checked = prefs.alarmPushEnabled,
+            onCheckedChange = { enabled ->
+                scope.launch { pushStore.setAlarmPushEnabled(enabled) }
+            },
+        )
+
+        PushToggleCard(
+            title = "Rückmeldung",
+            description = "Push, wenn ein anderes Tablet eine Rückmeldung einträgt.",
+            checked = prefs.rueckmeldungPushEnabled,
+            onCheckedChange = { enabled ->
+                scope.launch { pushStore.setRueckmeldungPushEnabled(enabled) }
+            },
+        )
+
+        PushToggleCard(
+            title = "App bei Alarm automatisch öffnen",
+            description = "Wechselt bei einem Alarm direkt in den Einsatzbildschirm. Aus: die App bleibt, wo sie ist.",
+            checked = prefs.autoOpenOnAlarm,
+            onCheckedChange = { enabled ->
+                scope.launch { pushStore.setAutoOpenOnAlarm(enabled) }
+            },
         )
 
         Card(modifier = Modifier.fillMaxWidth()) {
@@ -678,6 +708,37 @@ private fun DeviceSettingsItem(
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
+    }
+}
+
+@Composable
+private fun PushToggleCard(
+    title: String,
+    description: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { onCheckedChange(!checked) }
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Checkbox(
+                checked = checked,
+                onCheckedChange = onCheckedChange,
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleSmall)
+                Text(
+                    description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }

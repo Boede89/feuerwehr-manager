@@ -23,8 +23,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -39,6 +41,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -61,6 +64,7 @@ import de.feuerwehr.einsatzapp.data.SessionExpiredException
 import de.feuerwehr.einsatzapp.data.SessionRefreshHelper
 import de.feuerwehr.einsatzapp.data.SessionStore
 import kotlinx.coroutines.flow.first
+import de.feuerwehr.einsatzapp.data.RueckmeldungSeenStore
 import de.feuerwehr.einsatzapp.data.VehicleStatusDto
 import de.feuerwehr.einsatzapp.ui.theme.FeuerwehrBg
 import de.feuerwehr.einsatzapp.ui.theme.FeuerwehrBorder
@@ -113,6 +117,7 @@ fun AlarmDetailScreen(
     var berichtMessage by remember { mutableStateOf<String?>(null) }
     var photoMenu by remember { mutableStateOf(false) }
     var incidentPicker by remember { mutableStateOf(false) }
+    var unseenRueckmeldungen by remember(alarmId) { mutableIntStateOf(0) }
 
     suspend fun currentSession(): SessionStore.UserSession {
         return SessionStore(context).session.first() ?: session
@@ -149,6 +154,17 @@ fun AlarmDetailScreen(
             }
             if (!berichtDirty) {
                 bericht = it.kurzbericht.orEmpty()
+            }
+            if (tab == IncidentTab.RUECKMELDUNGEN) {
+                RueckmeldungSeenStore.markSeen(context, alarmId, RueckmeldungSeenStore.latestId(it.rueckmeldungen))
+                unseenRueckmeldungen = 0
+            } else {
+                unseenRueckmeldungen = RueckmeldungSeenStore.unseenCount(
+                    context,
+                    alarmId,
+                    it.rueckmeldungen,
+                    session.userId,
+                )
             }
         }.onFailure { failure ->
             if (failure !is SessionExpiredException) {
@@ -237,20 +253,35 @@ fun AlarmDetailScreen(
                                 tab = item
                                 searchOpen = false
                                 incidentPicker = item == IncidentTab.EINSATZ && openAlarms.size > 1
+                                if (item == IncidentTab.RUECKMELDUNGEN) {
+                                    val messages = detail?.rueckmeldungen.orEmpty()
+                                    RueckmeldungSeenStore.markSeen(
+                                        context,
+                                        alarmId,
+                                        RueckmeldungSeenStore.latestId(messages),
+                                    )
+                                    unseenRueckmeldungen = 0
+                                }
                             },
                         contentAlignment = Alignment.Center,
                     ) {
-                        val label = if (item == IncidentTab.EINSATZ && openAlarms.size > 1) {
-                            "${item.label} (${openAlarms.size})"
-                        } else {
-                            item.label
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                item.label,
+                                color = Color.White,
+                                fontSize = 20.sp,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                            )
+                            val badgeCount = when (item) {
+                                IncidentTab.EINSATZ -> if (openAlarms.size > 1) openAlarms.size else 0
+                                IncidentTab.RUECKMELDUNGEN -> unseenRueckmeldungen
+                                else -> 0
+                            }
+                            TabCountBadge(badgeCount)
                         }
-                        Text(
-                            label,
-                            color = Color.White,
-                            fontSize = 20.sp,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                        )
                     }
                 }
             }
@@ -609,6 +640,24 @@ private fun PersonSearchRow(
             )
         }
         Text("+ $vehicleName", color = FeuerwehrRot)
+    }
+}
+
+@Composable
+private fun TabCountBadge(count: Int) {
+    if (count <= 0) return
+    Box(
+        modifier = Modifier
+            .size(24.dp)
+            .background(Color(0xFF2563EB), CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            if (count > 99) "99+" else count.toString(),
+            color = Color.White,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+        )
     }
 }
 

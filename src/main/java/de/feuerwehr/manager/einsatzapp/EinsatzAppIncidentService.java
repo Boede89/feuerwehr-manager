@@ -74,6 +74,7 @@ public class EinsatzAppIncidentService {
     private final EinsatzappBerichtRepository berichtRepository;
     private final EinsatzappBerichtPhotoRepository photoRepository;
     private final EinsatzappVehiclePositionRepository positionRepository;
+    private final EinsatzAppPushService pushService;
     private final IncidentReportRepository incidentReportRepository;
     private final IncidentReportVehicleRepository incidentReportVehicleRepository;
     private final IncidentReportPersonnelRepository incidentReportPersonnelRepository;
@@ -102,7 +103,7 @@ public class EinsatzAppIncidentService {
             Double lng,
             Long ageSeconds) {}
 
-    public record RueckmeldungRow(long id, String time, String text, String vehicleLabel) {}
+    public record RueckmeldungRow(long id, String time, String text, String vehicleLabel, Long userId) {}
 
     public record PhotoRow(long id, String name) {}
 
@@ -248,7 +249,8 @@ public class EinsatzAppIncidentService {
                     row.getId(),
                     row.getCreatedAt() != null ? row.getCreatedAt().toString() : "",
                     row.getBody(),
-                    row.getVehicleLabel()));
+                    row.getVehicleLabel(),
+                    row.getUserId()));
         }
         String kurzbericht = berichtRepository
                 .findById(new EinsatzappBericht.Key(unitId, alarmId))
@@ -323,9 +325,15 @@ public class EinsatzAppIncidentService {
         row.setUnitId(unitId);
         row.setAlarmId(alarmId);
         row.setUserId(actor.getUserId());
-        row.setVehicleLabel(vehicleLabelFor(actor, unitId));
+        String vehicleLabel = vehicleLabelFor(actor, unitId);
+        row.setVehicleLabel(vehicleLabel);
         row.setBody(body);
         rueckmeldungRepository.save(row);
+        try {
+            pushService.dispatchRueckmeldung(unitId, alarmId, actor.getUserId(), vehicleLabel, body);
+        } catch (RuntimeException ignored) {
+            // Die Rückmeldung bleibt gespeichert, auch wenn der Push fehlschlägt.
+        }
     }
 
     @Transactional

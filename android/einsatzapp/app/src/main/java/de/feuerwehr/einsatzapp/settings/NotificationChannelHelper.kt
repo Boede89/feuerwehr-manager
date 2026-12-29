@@ -10,6 +10,7 @@ import de.feuerwehr.einsatzapp.data.PushPreferencesStore
 object NotificationChannelHelper {
 
     const val CHANNEL_ALARMS = "divera_alarms_v4"
+    const val CHANNEL_RUECKMELDUNGEN = "einsatz_rueckmeldungen"
     const val CHANNEL_LOCATION = "vehicle_location"
     private const val CHANNEL_ALARMS_APP_TONE_PREFIX = "divera_alarms_app_v4_"
     private const val LEGACY_CHANNEL_ALARMS = "divera_alarms"
@@ -31,6 +32,7 @@ object NotificationChannelHelper {
 
         deleteLegacyChannels(manager)
         ensureDefaultChannel(manager)
+        ensureRueckmeldungChannel(manager)
         ensureLocationChannel(context)
 
         if (!prefs.overrideAndroidTones) return
@@ -44,6 +46,20 @@ object NotificationChannelHelper {
             NotificationManager.IMPORTANCE_MAX,
         )
         configureAlarmChannel(channel, prefs)
+        manager.createNotificationChannel(channel)
+    }
+
+    fun ensureRueckmeldungChannel(manager: NotificationManager) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        if (manager.getNotificationChannel(CHANNEL_RUECKMELDUNGEN) != null) return
+        val channel = NotificationChannel(
+            CHANNEL_RUECKMELDUNGEN,
+            "Rückmeldungen",
+            NotificationManager.IMPORTANCE_HIGH,
+        )
+        channel.description = "Neue Rückmeldungen anderer Tablets"
+        channel.enableVibration(true)
+        channel.lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         manager.createNotificationChannel(channel)
     }
 

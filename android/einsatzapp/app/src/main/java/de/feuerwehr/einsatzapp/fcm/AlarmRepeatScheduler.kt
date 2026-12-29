@@ -7,6 +7,8 @@ import android.content.Intent
 import android.os.Build
 import android.os.SystemClock
 import de.feuerwehr.einsatzapp.AppForegroundTracker
+import de.feuerwehr.einsatzapp.data.PushPreferencesStore
+import kotlinx.coroutines.runBlocking
 
 object AlarmRepeatScheduler {
 
@@ -65,6 +67,11 @@ object AlarmRepeatScheduler {
     fun onRepeatAlarm(context: Context, intent: Intent?) {
         if (intent?.action != ACTION_REPEAT) return
         if (AppForegroundTracker.isInForeground()) {
+            cancel(context)
+            return
+        }
+        val prefs = runBlocking { PushPreferencesStore(context).current() }
+        if (!prefs.alarmPushEnabled) {
             cancel(context)
             return
         }

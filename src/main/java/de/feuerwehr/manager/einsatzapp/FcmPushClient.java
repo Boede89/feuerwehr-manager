@@ -51,6 +51,11 @@ public class FcmPushClient {
         return sendAlarmNotification(registrationTokens, title, body, alarmId, "manual_alarm");
     }
 
+    public FcmSendResult sendRueckmeldungNotification(
+            List<String> registrationTokens, String title, String body, long alarmId) {
+        return sendAlarmNotification(registrationTokens, title, body, alarmId, "rueckmeldung");
+    }
+
     public FcmSendResult sendAlarmNotification(
             List<String> registrationTokens, String title, String body, long alarmId, String type) {
         if (!isAvailable() || registrationTokens == null || registrationTokens.isEmpty()) {
@@ -138,7 +143,11 @@ public class FcmPushClient {
         data.put("type", alarmType);
         data.put("alarmId", String.valueOf(alarmId));
         data.put("title", title != null && !title.isBlank() ? title.trim() : "Einsatz");
-        String defaultBody = "manual_alarm".equals(alarmType) ? "Neuer Einsatz" : "Neuer DIVERA-Einsatz";
+        String defaultBody = switch (alarmType) {
+            case "manual_alarm" -> "Neuer Einsatz";
+            case "rueckmeldung" -> "Neue Rückmeldung";
+            default -> "Neuer DIVERA-Einsatz";
+        };
         data.put("body", body != null && !body.isBlank() ? body.trim() : defaultBody);
 
         ObjectNode android = objectMapper.createObjectNode();
