@@ -47,6 +47,7 @@ object AlarmNotificationHelper {
       body: String,
       isTest: Boolean = false,
       scheduleRepeats: Boolean = true,
+      playSound: Boolean = true,
   ) {
       stopPreviewSound()
       val prefs = runBlocking { PushPreferencesStore(context).current() }
@@ -67,7 +68,11 @@ object AlarmNotificationHelper {
           PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
       )
 
-      val channelId = NotificationChannelHelper.channelIdFor(prefs)
+      val channelId = if (playSound) {
+          NotificationChannelHelper.channelIdFor(prefs)
+      } else {
+          NotificationChannelHelper.CHANNEL_ALARMS_SILENT
+      }
       val builder = NotificationCompat.Builder(context, channelId)
           .setSmallIcon(R.drawable.ic_launcher_foreground)
           .setContentTitle(title)
@@ -80,7 +85,12 @@ object AlarmNotificationHelper {
           .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
           .setShowWhen(true)
           .setOnlyAlertOnce(false)
-          .setDefaults(NotificationCompat.DEFAULT_VIBRATE or NotificationCompat.DEFAULT_LIGHTS)
+      if (playSound) {
+          builder.setDefaults(NotificationCompat.DEFAULT_VIBRATE or NotificationCompat.DEFAULT_LIGHTS)
+      } else {
+          builder.setSilent(true)
+          builder.setDefaults(0)
+      }
       if (!isTest && prefs.autoOpenOnAlarm) {
           builder.setFullScreenIntent(pending, true)
       }
@@ -93,11 +103,11 @@ object AlarmNotificationHelper {
           }
       }
 
-      if (prefs.overrideAndroidTones) {
+      if (playSound && prefs.overrideAndroidTones) {
           playAlarmSound(context, prefs.alarmToneUriParsed(), prefs.alarmVolumePercent)
       }
 
-      if (!isTest && scheduleRepeats && prefs.alarmRepeatCount > 0) {
+      if (playSound && !isTest && scheduleRepeats && prefs.alarmRepeatCount > 0) {
           AlarmRepeatScheduler.schedule(context, alarmId, title, body, prefs.alarmRepeatCount)
       }
   }

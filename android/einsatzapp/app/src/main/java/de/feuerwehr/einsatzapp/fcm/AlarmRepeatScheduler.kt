@@ -73,6 +73,12 @@ object AlarmRepeatScheduler {
         val prefs = runBlocking { PushPreferencesStore(context).current() }
         if (!prefs.alarmPushEnabled) {
             cancel(context)
+            if (prefs.autoOpenOnAlarm) {
+                val pendingAlarmId = intent.getLongExtra(EXTRA_ALARM_ID, 0L)
+                if (pendingAlarmId > 0L) {
+                    AlarmLaunchHelper.launchIncident(context, pendingAlarmId)
+                }
+            }
             return
         }
         val alarmId = intent.getLongExtra(EXTRA_ALARM_ID, 0L)
@@ -88,6 +94,7 @@ object AlarmRepeatScheduler {
             body = body,
             isTest = false,
             scheduleRepeats = false,
+            playSound = true,
         )
         if (prefs.autoOpenOnAlarm) {
             AlarmLaunchHelper.launchIncident(context, alarmId)

@@ -266,7 +266,7 @@ private fun PushSettingsTab() {
 
         PushToggleCard(
             title = "Alarmierung",
-            description = "Bei einem neuen Einsatz Push und Alarmton. Aus: kein Alarmton.",
+            description = "Bei einem neuen Einsatz Alarmton und Push-Meldung. Aus: kein Alarmton. Das Öffnen der App wird getrennt eingestellt.",
             checked = prefs.alarmPushEnabled,
             onCheckedChange = { enabled ->
                 scope.launch { pushStore.setAlarmPushEnabled(enabled) }
@@ -284,7 +284,7 @@ private fun PushSettingsTab() {
 
         PushToggleCard(
             title = "App bei Alarm automatisch öffnen",
-            description = "Wechselt bei einem Alarm direkt in den Einsatzbildschirm. Aus: die App bleibt, wo sie ist.",
+            description = "Wechselt bei einem Alarm direkt in den Einsatzbildschirm, auch wenn der Alarmton aus ist. Aus: die App bleibt, wo sie ist.",
             checked = prefs.autoOpenOnAlarm,
             onCheckedChange = { enabled ->
                 scope.launch { pushStore.setAutoOpenOnAlarm(enabled) }

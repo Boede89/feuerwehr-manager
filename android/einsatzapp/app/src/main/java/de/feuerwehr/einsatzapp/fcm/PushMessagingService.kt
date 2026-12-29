@@ -60,21 +60,19 @@ class PushMessagingService : FirebaseMessagingService() {
         if (type != "divera_alarm" && type != "manual_alarm") {
             return
         }
-        if (!prefs.alarmPushEnabled) {
-            serviceScope.launch {
-                refreshAlarmsIfLoggedIn()
-            }
-            return
-        }
         val defaultBody = if (type == "manual_alarm") "Neuer Einsatz" else "Neuer DIVERA-Einsatz"
         val title = message.data["title"] ?: message.notification?.title ?: "Einsatz"
         val body = message.data["body"] ?: message.notification?.body ?: defaultBody
-        AlarmNotificationHelper.showAlarm(
-            context = this,
-            alarmId = alarmId,
-            title = title,
-            body = body,
-        )
+        if (prefs.alarmPushEnabled || prefs.autoOpenOnAlarm) {
+            AlarmNotificationHelper.showAlarm(
+                context = this,
+                alarmId = alarmId,
+                title = title,
+                body = body,
+                playSound = prefs.alarmPushEnabled,
+                scheduleRepeats = prefs.alarmPushEnabled,
+            )
+        }
         if (alarmId != 999_001L && prefs.autoOpenOnAlarm) {
             de.feuerwehr.einsatzapp.data.AlarmOpenBus.publish(alarmId)
             AlarmLaunchHelper.launchIncident(this, alarmId)

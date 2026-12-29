@@ -10,6 +10,7 @@ import de.feuerwehr.einsatzapp.data.PushPreferencesStore
 object NotificationChannelHelper {
 
     const val CHANNEL_ALARMS = "divera_alarms_v4"
+    const val CHANNEL_ALARMS_SILENT = "divera_alarms_silent_v1"
     const val CHANNEL_RUECKMELDUNGEN = "einsatz_rueckmeldungen"
     const val CHANNEL_LOCATION = "vehicle_location"
     private const val CHANNEL_ALARMS_APP_TONE_PREFIX = "divera_alarms_app_v4_"
@@ -32,6 +33,7 @@ object NotificationChannelHelper {
 
         deleteLegacyChannels(manager)
         ensureDefaultChannel(manager)
+        ensureSilentAlarmChannel(manager)
         ensureRueckmeldungChannel(manager)
         ensureLocationChannel(context)
 
@@ -85,6 +87,21 @@ object NotificationChannelHelper {
             NotificationManager.IMPORTANCE_MAX,
         )
         configureAlarmChannel(channel)
+        manager.createNotificationChannel(channel)
+    }
+
+    private fun ensureSilentAlarmChannel(manager: NotificationManager) {
+        if (manager.getNotificationChannel(CHANNEL_ALARMS_SILENT) != null) return
+        val channel = NotificationChannel(
+            CHANNEL_ALARMS_SILENT,
+            "Einsätze ohne Alarmton",
+            NotificationManager.IMPORTANCE_HIGH,
+        )
+        channel.description = "Einsatzbenachrichtigungen ohne Ton, wenn nur das Öffnen der App aktiv ist"
+        channel.setSound(null, null)
+        channel.enableVibration(false)
+        channel.enableLights(true)
+        channel.lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         manager.createNotificationChannel(channel)
     }
 
