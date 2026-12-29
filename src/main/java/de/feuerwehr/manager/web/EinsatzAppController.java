@@ -1,5 +1,6 @@
 package de.feuerwehr.manager.web;
 
+import de.feuerwehr.manager.einsatzapp.EinsatzAppReleaseService;
 import de.feuerwehr.manager.einsatzapp.EinsatzAppSettingsService;
 import de.feuerwehr.manager.einsatzapp.EinsatzAppVehicleTestAlarmService;
 import de.feuerwehr.manager.einsatzapp.EinsatzAppVehicleTestAlarmService.StartRequest;
@@ -12,8 +13,13 @@ import de.feuerwehr.manager.settings.AppModule;
 import de.feuerwehr.manager.settings.ModuleSettingsService;
 import de.feuerwehr.manager.unit.Unit;
 import de.feuerwehr.manager.unit.UnitService;
+import java.nio.file.Path;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.springframework.core.io.FileSystemResource;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -22,6 +28,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 @Controller
@@ -35,6 +42,7 @@ public class EinsatzAppController {
     private final UserPermissionService userPermissionService;
     private final EinsatzAppSettingsService einsatzAppSettingsService;
     private final EinsatzAppVehicleTestAlarmService vehicleTestAlarmService;
+    private final EinsatzAppReleaseService releaseService;
 
     @GetMapping
     public String index(
@@ -59,10 +67,56 @@ public class EinsatzAppController {
             model.addAttribute("openVehicleTestAlarms", vehicleTestAlarmService.listOpen(unit.getId()));
             model.addAttribute("unitCity", unit.getPostalCity());
             model.addAttribute("testAlarmPhone", einsatzAppSettingsService.testAlarmPhone(unit.getId()));
+            model.addAttribute("appRelease", releaseService.current());
             return "einsatzapp/index";
         } catch (IllegalArgumentException e) {
             redirectAttributes.addFlashAttribute("error", e.getMessage());
             return redirectHome(unitId);
+        }
+    }
+
+    @PostMapping("/apk")
+    public String uploadApk(
+            @AuthenticationPrincipal AppUserDetails actor,
+            @RequestParam(name = "unit") long unitId,
+            @RequestParam("apkFile") MultipartFile apkFile,
+            @RequestParam String versionName,
+            @RequestParam int versionCode,
+            RedirectAttributes redirectAttributes) {
+        try {
+            accessControlService.requireSuperAdmin(actor);
+            accessControlService.requireUnitAccess(actor, unitId);
+            requireModuleEnabled(unitId);
+            EinsatzAppReleaseService.ReleaseInfo info = releaseService.store(apkFile, versionName, versionCode);
+            redirectAttributes.addFlashAttribute("saved", true);
+            redirectAttributes.addFlashAttribute(
+                    "message", "Einsatz-App " + info.versionName() + " wurde auf dem Server gespeichert.");
+        } catch (IllegalArgumentException e) {
+            redirectAttributes.addFlashAttribute("error", e.getMessage());
+        }
+        return "redirect:/einsatzapp?unit=" + unitId;
+    }
+
+    @GetMapping("/apk")
+    public ResponseEntity<FileSystemResource> downloadApk(
+            @AuthenticationPrincipal AppUserDetails actor,
+            @RequestParam(name = "unit", required = false) Long unitId) {
+        accessControlService.requireSuperAdmin(actor);
+        if (unitId != null) {
+            accessControlService.requireUnitAccess(actor, unitId);
+            requireModuleEnabled(unitId);
+        }
+        try {
+            Path apk = releaseService.requireApk();
+            EinsatzAppReleaseService.ReleaseInfo info = releaseService.current();
+            String fileName = info.fileName() != null ? info.fileName() : "Einsatz-App.apk";
+            return ResponseEntity.ok()
+                    .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + fileName + "\"")
+                    .contentType(MediaType.parseMediaType("application/vnd.android.package-archive"))
+                    .contentLength(apk.toFile().length())
+                    .body(new FileSystemResource(apk));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.notFound().build();
         }
     }
 

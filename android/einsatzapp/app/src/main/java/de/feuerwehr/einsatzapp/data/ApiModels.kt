@@ -116,6 +116,16 @@ data class PhotoDto(
     val name: String? = null,
 )
 
+data class AppReleaseResponse(
+    val success: Boolean = false,
+    val message: String? = null,
+    val available: Boolean = false,
+    val versionName: String? = null,
+    val versionCode: Int = 0,
+    val fileName: String? = null,
+    val sizeBytes: Long = 0,
+)
+
 data class DiveraAlarmSummary(
     val id: Long,
     val title: String? = null,

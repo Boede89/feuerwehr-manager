@@ -24,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import de.feuerwehr.einsatzapp.BuildConfig
 import de.feuerwehr.einsatzapp.data.DiveraAlarmSummary
 import de.feuerwehr.einsatzapp.data.SessionStore
 import de.feuerwehr.einsatzapp.ui.theme.FeuerwehrRot
@@ -47,7 +48,7 @@ fun HomeScreen(
                     Column {
                         Text("Einsätze", fontWeight = FontWeight.SemiBold)
                         Text(
-                            session.displayName,
+                            "${session.displayName} · Version ${BuildConfig.VERSION_NAME}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f),
                         )

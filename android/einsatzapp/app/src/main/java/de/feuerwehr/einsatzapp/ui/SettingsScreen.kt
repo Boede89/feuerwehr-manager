@@ -61,6 +61,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import de.feuerwehr.einsatzapp.R
 import de.feuerwehr.einsatzapp.data.PushPreferencesStore
+import de.feuerwehr.einsatzapp.BuildConfig
 import de.feuerwehr.einsatzapp.data.SessionStore
 import de.feuerwehr.einsatzapp.fcm.AlarmLaunchHelper
 import de.feuerwehr.einsatzapp.fcm.AlarmNotificationHelper
@@ -171,6 +172,10 @@ private fun GeneralSettingsTab(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(session.displayName, style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Version ${BuildConfig.VERSION_NAME}",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
                 Text(
                     "Benutzer-ID: ${session.userId} · Einheit: ${session.unitId}",
                     style = MaterialTheme.typography.bodySmall,

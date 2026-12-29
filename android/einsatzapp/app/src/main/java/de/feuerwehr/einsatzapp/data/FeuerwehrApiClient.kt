@@ -2,6 +2,7 @@ package de.feuerwehr.einsatzapp.data
 
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
+import java.io.File
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -17,6 +18,10 @@ class FeuerwehrApiClient {
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .followRedirects(false)
+        .build()
+    private val downloadHttp = http.newBuilder()
+        .readTimeout(120, TimeUnit.SECONDS)
+        .writeTimeout(120, TimeUnit.SECONDS)
         .build()
 
     suspend fun testServerConnection(baseUrl: String): Result<String> = runCatching {
@@ -274,6 +279,45 @@ class FeuerwehrApiClient {
     }
 
     private data class TextBody(val text: String)
+
+    suspend fun fetchRelease(baseUrl: String, sessionCookie: String): Result<AppReleaseResponse> =
+        runCatching {
+            val request = authorizedGet("${normalize(baseUrl)}/api/v1/einsatzapp/release", sessionCookie)
+            http.newCall(request).execute().use { response ->
+                val parsed = parseJson(response, AppReleaseResponse::class.java)
+                if (!response.isSuccessful || !parsed.success) {
+                    throw IllegalStateException(parsed.message ?: "Version nicht abrufbar")
+                }
+                parsed
+            }
+        }
+
+    suspend fun downloadReleaseApk(baseUrl: String, sessionCookie: String, target: File): Result<File> =
+        runCatching {
+            val request = Request.Builder()
+                .url("${normalize(baseUrl)}/api/v1/einsatzapp/release/apk")
+                .header("Cookie", sessionCookie)
+                .header("Accept", "application/vnd.android.package-archive")
+                .get()
+                .build()
+            downloadHttp.newCall(request).execute().use { response ->
+                if (response.code == 401 || response.code == 403) {
+                    throw SessionExpiredException()
+                }
+                if (!response.isSuccessful) {
+                    throw IllegalStateException("APK konnte nicht geladen werden")
+                }
+                val body = response.body ?: throw IllegalStateException("APK-Antwort leer")
+                target.parentFile?.mkdirs()
+                body.byteStream().use { input ->
+                    target.outputStream().use { output -> input.copyTo(output) }
+                }
+                if (target.length() < 4L) {
+                    throw IllegalStateException("APK-Datei ist ungültig")
+                }
+                target
+            }
+        }
 
     suspend fun fetchAlarms(baseUrl: String, sessionCookie: String, unitId: Long): Result<DiveraAlarmsResponse> =
         runCatching {

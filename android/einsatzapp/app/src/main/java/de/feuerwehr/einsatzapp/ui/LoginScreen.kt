@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import de.feuerwehr.einsatzapp.BuildConfig
 
 @Composable
 fun LoginScreen(
@@ -56,6 +57,11 @@ fun LoginScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text("Feuerwehr Einsatz-App", style = MaterialTheme.typography.headlineSmall)
+        Text(
+            "Version ${BuildConfig.VERSION_NAME}",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         Text(
             "Zuerst die Adresse deines Feuerwehr-Managers eintragen — danach Benutzername und Passwort.",
             style = MaterialTheme.typography.bodyMedium,
