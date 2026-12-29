@@ -175,21 +175,23 @@ class MainViewModel(
         }
     }
 
-    fun refreshAlarms() {
+    fun refreshAlarms(showBusy: Boolean = true) {
         viewModelScope.launch {
             sessionGate.withLock {
-                refreshAlarmsLocked(retryOnExpired = true)
+                refreshAlarmsLocked(retryOnExpired = true, showBusy = showBusy)
             }
         }
     }
 
-    private suspend fun refreshAlarmsLocked(retryOnExpired: Boolean) {
+    private suspend fun refreshAlarmsLocked(retryOnExpired: Boolean, showBusy: Boolean = true) {
         val current = sessionStore.session.first() ?: return
         if (current.unitId <= 0) {
             _statusMessage.value = "Keine Einheit am Benutzer — Admin muss Einheit zuweisen"
             return
         }
-        _isBusy.value = true
+        if (showBusy) {
+            _isBusy.value = true
+        }
         val baseUrl = serverConfigStore.currentServerBaseUrl()
         val result = withContext(Dispatchers.IO) {
             FeuerwehrApiClient.instance.fetchAlarms(baseUrl, current.sessionCookie, current.unitId)
@@ -197,16 +199,19 @@ class MainViewModel(
         result.onSuccess { response ->
             if (response.success) {
                 _alarms.value = response.alarms
-            } else {
+            } else if (showBusy) {
                 _statusMessage.value = response.message ?: "Einsätze nicht verfügbar"
             }
         }.onFailure { error ->
             if (error is SessionRevokedException) {
                 forceLogoutLocally(error.message)
+                if (showBusy) {
+                    _isBusy.value = false
+                }
                 return
             }
             if (error is SessionExpiredException && retryOnExpired && trySilentReLogin()) {
-                refreshAlarmsLocked(retryOnExpired = false)
+                refreshAlarmsLocked(retryOnExpired = false, showBusy = showBusy)
                 return
             }
             if (error is SessionExpiredException) {
@@ -214,11 +219,13 @@ class MainViewModel(
                     sessionStore.clear()
                     _statusMessage.value = "Sitzung abgelaufen — bitte erneut anmelden"
                 }
-            } else {
+            } else if (showBusy) {
                 _statusMessage.value = error.message
             }
         }
-        _isBusy.value = false
+        if (showBusy) {
+            _isBusy.value = false
+        }
     }
 
     private suspend fun ensureSessionOrReLogin() {

@@ -40,6 +40,7 @@ import de.feuerwehr.einsatzapp.data.ServerConfigStore
 import de.feuerwehr.einsatzapp.data.SessionStore
 import de.feuerwehr.einsatzapp.update.AppUpdateHelper
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -192,11 +193,24 @@ class MainActivity : ComponentActivity() {
                     }
                     LaunchedEffect(alarms, incomingNotice?.alarmId) {
                         val currentNotice = incomingNotice ?: return@LaunchedEffect
+                        if (alarms.isNotEmpty() && alarms.none { it.id == currentNotice.alarmId }) {
+                            pendingNewIncident.value = null
+                            return@LaunchedEffect
+                        }
                         val match = alarms.firstOrNull { it.id == currentNotice.alarmId } ?: return@LaunchedEffect
                         pendingNewIncident.value = currentNotice.copy(
                             title = match.title ?: currentNotice.title,
                             address = match.address ?: currentNotice.address,
                         )
+                    }
+                    LaunchedEffect(session?.sessionCookie, session?.unitId) {
+                        if (session == null) {
+                            return@LaunchedEffect
+                        }
+                        while (true) {
+                            viewModel.refreshAlarms(showBusy = false)
+                            delay(5000)
+                        }
                     }
                     LaunchedEffect(session, skipUpdatePrompt, detailAlarmId) {
                         if (session == null || skipUpdatePrompt || detailAlarmId > 0L || updateChecked) {
