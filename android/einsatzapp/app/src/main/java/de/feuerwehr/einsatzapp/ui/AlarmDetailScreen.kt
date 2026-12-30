@@ -598,8 +598,6 @@ private fun EinsatzPane(detail: IncidentDetailResponse) {
                     Text(address, color = FeuerwehrText, fontWeight = FontWeight.Bold, fontSize = 22.sp)
                 }
                 Spacer(Modifier.height(8.dp))
-                HydrantListCard(hydrants, detail.lat != null && detail.lng != null)
-                Spacer(Modifier.height(8.dp))
                 Button(
                     onClick = { openNavigation(context, detail) },
                     modifier = Modifier.fillMaxWidth().height(52.dp),
@@ -618,6 +616,7 @@ private fun EinsatzPane(detail: IncidentDetailResponse) {
                     Text("Adresse", color = FeuerwehrTextMuted, fontSize = 14.sp)
                     Text(address, color = FeuerwehrText, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                 }
+                HydrantListCard(hydrants, detail.lat != null && detail.lng != null)
                 InfoCard("Meldung") {
                     Text(detail.text?.ifBlank { null } ?: "Keine Meldung")
                 }
@@ -1293,18 +1292,10 @@ private fun rememberKurzberichtSpeech(
 
 @Composable
 private fun HydrantListCard(hydrants: List<NearestHydrantDto>, hasScene: Boolean) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .background(Color.White, RoundedCornerShape(12.dp))
-            .border(1.dp, FeuerwehrBorder, RoundedCornerShape(12.dp))
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-    ) {
-        Text("Nächste Hydranten", color = FeuerwehrTextMuted, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-        Spacer(Modifier.height(6.dp))
+    InfoCard("Nächste Hydranten") {
         when {
-            !hasScene -> Text("Einsatzort ohne Position", color = FeuerwehrTextMuted, fontSize = 16.sp)
-            hydrants.isEmpty() -> Text("Keine Hydranten gefunden", color = FeuerwehrTextMuted, fontSize = 16.sp)
+            !hasScene -> Text("Einsatzort ohne Position", color = FeuerwehrTextMuted)
+            hydrants.isEmpty() -> Text("Keine Hydranten gefunden", color = FeuerwehrTextMuted)
             else -> hydrants.forEachIndexed { index, hydrant ->
                 Row(
                     Modifier.fillMaxWidth().padding(vertical = 3.dp),
@@ -1314,11 +1305,10 @@ private fun HydrantListCard(hydrants: List<NearestHydrantDto>, hasScene: Boolean
                     Text(
                         "${index + 1}. ${hydrant.label?.ifBlank { null } ?: "Hydrant"}",
                         color = FeuerwehrText,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 18.sp,
-                        modifier = Modifier.weight(1f).padding(end = 12.dp),
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.weight(1f).padding(end = 8.dp),
                     )
-                    Text("${hydrant.distanceMeters} m", color = FeuerwehrText, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                    Text("${hydrant.distanceMeters} m", color = FeuerwehrText, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
