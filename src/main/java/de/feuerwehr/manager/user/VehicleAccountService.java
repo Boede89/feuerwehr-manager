@@ -9,6 +9,8 @@ import de.feuerwehr.manager.security.TotpSecretCodec;
 import de.feuerwehr.manager.settings.TestModeService;
 import de.feuerwehr.manager.technik.Vehicle;
 import de.feuerwehr.manager.technik.VehicleRepository;
+import de.feuerwehr.manager.unit.Unit;
+import de.feuerwehr.manager.unit.UnitRepository;
 import jakarta.servlet.http.HttpServletRequest;
 import java.security.SecureRandom;
 import java.util.HashSet;
@@ -30,6 +32,7 @@ public class VehicleAccountService {
 
     private final UserRepository userRepository;
     private final VehicleRepository vehicleRepository;
+    private final UnitRepository unitRepository;
     private final UserPermissionOverrideRepository permissionOverrideRepository;
     private final PasswordEncoder passwordEncoder;
     private final SecurityProperties securityProperties;
@@ -94,6 +97,52 @@ public class VehicleAccountService {
                 request,
                 "Fahrzeugbenutzer angelegt");
         return new CreatedVehicleAccount(saved, username, password, vehicle.getName());
+    }
+
+    @Transactional(readOnly = true)
+    public List<User> listTestAccounts(long unitId) {
+        return userRepository.findTestAccountsByUnitId(unitId);
+    }
+
+    @Transactional
+    public CreatedVehicleAccount createTestAccount(
+            long unitId, AppUserDetails actor, HttpServletRequest request) {
+        accessControlService.requireAdminLevel(actor);
+        accessControlService.requireUnitAccess(actor, unitId);
+        if (!userRepository.findTestAccountsByUnitId(unitId).isEmpty()) {
+            throw new IllegalArgumentException("Für diese Einheit gibt es bereits einen Testbenutzer");
+        }
+        Unit unit = unitRepository
+                .findById(unitId)
+                .orElseThrow(() -> new IllegalArgumentException("Einheit nicht gefunden"));
+        String username = allocateUsername("testtablet");
+        String password = generatePassword();
+        User user = new User();
+        user.setUsername(username);
+        user.setDisplayName("Test-Tablet");
+        user.setRole(UserRole.USER);
+        user.setUnit(unit);
+        user.setActive(true);
+        user.setPasswordHash(passwordEncoder.encode(password));
+        user.setMustChangePassword(false);
+        user.setVehicleAccount(true);
+        user.setTestAccount(true);
+        rememberPassword(user, password);
+        User saved = userRepository.save(user);
+
+        UserPermissionOverride grant = new UserPermissionOverride();
+        grant.setUser(saved);
+        grant.setPermission("einsatzapp.read");
+        grant.setEffect(PermissionOverrideEffect.GRANT);
+        permissionOverrideRepository.save(grant);
+
+        auditService.record(
+                AuditEventType.USER_CREATED,
+                actor.getUserId(),
+                saved.getId(),
+                request,
+                "Testbenutzer für Einsatz-App angelegt");
+        return new CreatedVehicleAccount(saved, username, password, "Test-Tablet");
     }
 
     @Transactional(readOnly = true)

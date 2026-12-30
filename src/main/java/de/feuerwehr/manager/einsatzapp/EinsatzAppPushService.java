@@ -232,9 +232,11 @@ public class EinsatzAppPushService {
                 continue;
             }
             if (vehicleIds != null && !vehicleIds.isEmpty()) {
-                if (!row.getUser().isVehicleAccount()
-                        || row.getUser().getVehicle() == null
-                        || !vehicleIds.contains(row.getUser().getVehicle().getId())) {
+                boolean testTablet = row.getUser().isTestAccount();
+                boolean matchingVehicle = row.getUser().isVehicleAccount()
+                        && row.getUser().getVehicle() != null
+                        && vehicleIds.contains(row.getUser().getVehicle().getId());
+                if (!testTablet && !matchingVehicle) {
                     continue;
                 }
             }

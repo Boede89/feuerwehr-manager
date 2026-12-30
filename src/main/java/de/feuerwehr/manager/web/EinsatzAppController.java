@@ -80,6 +80,7 @@ public class EinsatzAppController {
             model.addAttribute("appRelease", releaseService.current());
             model.addAttribute("appVehicles", vehicleAdminService.listVehicles(unit.getId()));
             model.addAttribute("vehicleAccountVehicles", vehicleAccountService.listVehiclesWithoutAccount(unit.getId()));
+            model.addAttribute("testAccounts", vehicleAccountService.listTestAccounts(unit.getId()));
             model.addAttribute("tab", normalizeTab(tab));
             return "einsatzapp/index";
         } catch (IllegalArgumentException e) {
@@ -187,6 +188,26 @@ public class EinsatzAppController {
             redirectAttributes.addFlashAttribute(
                     "message",
                     "Fahrzeugbenutzer für „" + created.vehicleName() + "“ wurde angelegt.");
+            redirectAttributes.addFlashAttribute("vehicleAccountVehicleName", created.vehicleName());
+            redirectAttributes.addFlashAttribute("vehicleAccountUsername", created.username());
+            redirectAttributes.addFlashAttribute("vehicleAccountPassword", created.password());
+        } catch (IllegalArgumentException e) {
+            redirectAttributes.addFlashAttribute("error", e.getMessage());
+        }
+        return redirectTab(unitId, "benutzer");
+    }
+
+    @PostMapping("/test-users")
+    public String createTestUser(
+            @AuthenticationPrincipal AppUserDetails actor,
+            @RequestParam(name = "unit") long unitId,
+            HttpServletRequest request,
+            RedirectAttributes redirectAttributes) {
+        try {
+            accessControlService.requireSuperAdmin(actor);
+            CreatedVehicleAccount created = vehicleAccountService.createTestAccount(unitId, actor, request);
+            redirectAttributes.addFlashAttribute("saved", true);
+            redirectAttributes.addFlashAttribute("message", "Testbenutzer für das Test-Tablet wurde angelegt.");
             redirectAttributes.addFlashAttribute("vehicleAccountVehicleName", created.vehicleName());
             redirectAttributes.addFlashAttribute("vehicleAccountUsername", created.username());
             redirectAttributes.addFlashAttribute("vehicleAccountPassword", created.password());

@@ -124,6 +124,15 @@ public interface UserRepository extends JpaRepository<User, Long> {
             """)
     List<User> findVehicleAccountsByUnitId(@Param("unitId") long unitId);
 
+    @Query("""
+            SELECT u FROM User u
+            WHERE u.anonymizedAt IS NULL
+              AND u.testAccount = TRUE
+              AND u.unit.id = :unitId
+            ORDER BY u.id
+            """)
+    List<User> findTestAccountsByUnitId(@Param("unitId") long unitId);
+
     long countByRoleAndActiveTrueAndAnonymizedAtIsNull(UserRole role);
 
     @Query("""

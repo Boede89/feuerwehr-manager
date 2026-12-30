@@ -95,6 +95,10 @@ public class User {
     @Column(name = "vehicle_account", nullable = false)
     private boolean vehicleAccount;
 
+    /** true = Test-Tablet ohne echtes Fahrzeug. */
+    @Column(name = "test_account", nullable = false)
+    private boolean testAccount;
+
     /** Zugeordnetes Fahrzeug; nur bei Fahrzeugkonten gesetzt. */
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "vehicle_id")

@@ -313,6 +313,26 @@
     </div>
 
     <div class="card mt-md">
+      <div class="card__header">Testbenutzer anlegen</div>
+      <div class="card__body">
+        <p class="hint" style="margin-top: 0;">
+          Für das Test-Tablet zu Hause. Das ist kein Fahrzeugkonto und erscheint nicht als Fahrzeug in der App.
+          Testalarme kommen trotzdem auf diesem Tablet an.
+        </p>
+        <p th:if="${testAccounts != null and !#lists.isEmpty(testAccounts)}">
+          Vorhandener Testbenutzer:
+          <strong th:each="account : ${testAccounts}" th:text="${account.displayName + ' (' + account.username + ')'}">Test-Tablet (testtablet)</strong>
+        </p>
+        <form method="post" th:action="@{/einsatzapp/test-users}"
+              th:if="${testAccounts == null or #lists.isEmpty(testAccounts)}">
+          <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+          <input type="hidden" name="unit" th:value="${unitId}"/>
+          <button type="submit" class="btn btn--primary">Testbenutzer anlegen</button>
+        </form>
+      </div>
+    </div>
+
+    <div class="card mt-md">
       <div class="card__header">Angemeldete App-Nutzer</div>
       <div class="card__body card__body--flush">
         <p class="hint" style="padding: 0 1rem 0.75rem;">
