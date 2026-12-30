@@ -4,7 +4,10 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
 import android.location.Location
+import android.media.ExifInterface
 import android.location.LocationManager
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -67,6 +70,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.compose.runtime.collectAsState
 import de.feuerwehr.einsatzapp.data.FeuerwehrApiClient
 import de.feuerwehr.einsatzapp.data.HydrantCatalog
@@ -96,6 +100,7 @@ import de.feuerwehr.einsatzapp.ui.theme.FeuerwehrRotDunkel
 import de.feuerwehr.einsatzapp.ui.theme.FeuerwehrText
 import de.feuerwehr.einsatzapp.ui.theme.FeuerwehrTextMuted
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -140,6 +145,7 @@ fun AlarmDetailScreen(
     var berichtDirty by remember { mutableStateOf(false) }
     var berichtMessage by remember { mutableStateOf<String?>(null) }
     var photoMenu by remember { mutableStateOf(false) }
+    var cameraPhotoFile by remember { mutableStateOf<File?>(null) }
     var incidentPicker by remember { mutableStateOf(false) }
     var unseenRueckmeldungen by remember(alarmId) { mutableIntStateOf(0) }
     val incidentSync by IncidentSyncBus.notice.collectAsState()
@@ -323,14 +329,38 @@ fun AlarmDetailScreen(
         }
     }
 
-    val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
-        if (bitmap != null) {
-            queueMutation(
-                type = IncidentMutationApplier.TYPE_PHOTO_ADD,
-                photoName = "kamera.jpg",
-                photoMime = "image/jpeg",
-                photoBytes = bitmap.toJpeg(),
-            )
+    val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
+        val file = cameraPhotoFile
+        cameraPhotoFile = null
+        if (success && file != null && file.exists()) {
+            val bytes = runCatching { cameraPhotoBytes(file) }.getOrNull()
+            file.delete()
+            if (bytes == null || bytes.isEmpty()) {
+                error = "Kamerabild konnte nicht gelesen werden"
+            } else {
+                queueMutation(
+                    type = IncidentMutationApplier.TYPE_PHOTO_ADD,
+                    photoName = "kamera.jpg",
+                    photoMime = "image/jpeg",
+                    photoBytes = bytes,
+                )
+            }
+        } else {
+            file?.delete()
+        }
+    }
+    fun startCameraCapture() {
+        val dir = File(context.cacheDir, "camera").apply { mkdirs() }
+        val file = File(dir, "kamera-${System.currentTimeMillis()}.jpg")
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        cameraPhotoFile = file
+        cameraLauncher.launch(uri)
+    }
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) {
+            startCameraCapture()
+        } else {
+            error = "Kamera-Berechtigung fehlt"
         }
     }
     val galleryLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -532,7 +562,13 @@ fun AlarmDetailScreen(
                 onTogglePhotoMenu = { photoMenu = !photoMenu },
                 onCamera = {
                     photoMenu = false
-                    cameraLauncher.launch(null)
+                    val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+                        PackageManager.PERMISSION_GRANTED
+                    if (granted) {
+                        startCameraCapture()
+                    } else {
+                        cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                    }
                 },
                 onGallery = {
                     photoMenu = false
@@ -1216,8 +1252,27 @@ private fun BerichtPane(
             Text(saveMessage, color = FeuerwehrGruen, fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
         }
         if (photoMenu) {
-            OutlinedButton(onClick = onCamera, modifier = Modifier.fillMaxWidth()) { Text("Mit Kamera aufnehmen") }
-            OutlinedButton(onClick = onGallery, modifier = Modifier.fillMaxWidth()) { Text("Vorhandenes Bild wählen") }
+            AppDialog(
+                title = "Bild anhängen",
+                onDismissRequest = onTogglePhotoMenu,
+                confirmLabel = "Schließen",
+                onConfirm = onTogglePhotoMenu,
+            ) {
+                Button(
+                    onClick = onCamera,
+                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = FeuerwehrRot),
+                ) {
+                    Text("Mit Kamera aufnehmen", fontSize = 18.sp)
+                }
+                Button(
+                    onClick = onGallery,
+                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = FeuerwehrRot),
+                ) {
+                    Text("Vorhandenes Bild wählen", fontSize = 18.sp)
+                }
+            }
         }
         detail.photos.forEach { photo ->
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -1492,10 +1547,63 @@ private fun formatTime(raw: String?): String {
     }.getOrDefault(raw.take(16))
 }
 
-private fun Bitmap.toJpeg(): ByteArray {
+private fun Bitmap.toJpeg(quality: Int = 88): ByteArray {
     val out = ByteArrayOutputStream()
-    compress(Bitmap.CompressFormat.JPEG, 85, out)
+    compress(Bitmap.CompressFormat.JPEG, quality, out)
     return out.toByteArray()
+}
+
+private fun cameraPhotoBytes(file: File): ByteArray {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(file.absolutePath, bounds)
+    var sample = 1
+    val maxSide = 2560
+    while (bounds.outWidth / sample > maxSide || bounds.outHeight / sample > maxSide) {
+        sample *= 2
+    }
+    val decoded = BitmapFactory.decodeFile(
+        file.absolutePath,
+        BitmapFactory.Options().apply { inSampleSize = sample },
+    ) ?: error("Kamerabild fehlt")
+    val rotated = rotateCameraBitmap(file, decoded)
+    val scaled = scaleCameraBitmap(rotated, maxSide)
+    var quality = 88
+    var bytes = scaled.toJpeg(quality)
+    while (bytes.size > 11 * 1024 * 1024 && quality > 60) {
+        quality -= 8
+        bytes = scaled.toJpeg(quality)
+    }
+    if (scaled !== rotated) scaled.recycle()
+    if (rotated !== decoded) rotated.recycle()
+    decoded.recycle()
+    return bytes
+}
+
+private fun rotateCameraBitmap(file: File, bitmap: Bitmap): Bitmap {
+    val orientation = runCatching {
+        ExifInterface(file.absolutePath).getAttributeInt(
+            ExifInterface.TAG_ORIENTATION,
+            ExifInterface.ORIENTATION_NORMAL,
+        )
+    }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
+    val degrees = when (orientation) {
+        ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+        ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+        ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+        else -> 0f
+    }
+    if (degrees == 0f) return bitmap
+    val matrix = Matrix().apply { postRotate(degrees) }
+    return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+}
+
+private fun scaleCameraBitmap(bitmap: Bitmap, maxSide: Int): Bitmap {
+    val longest = maxOf(bitmap.width, bitmap.height)
+    if (longest <= maxSide) return bitmap
+    val scale = maxSide.toFloat() / longest.toFloat()
+    val width = (bitmap.width * scale).toInt().coerceAtLeast(1)
+    val height = (bitmap.height * scale).toInt().coerceAtLeast(1)
+    return Bitmap.createScaledBitmap(bitmap, width, height, true)
 }
 
 private suspend fun sendLocationIfPossible(context: android.content.Context, session: SessionStore.UserSession) {
