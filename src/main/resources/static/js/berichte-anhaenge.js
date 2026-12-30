@@ -92,6 +92,7 @@
 
   function render(wrap, attachments) {
     var allowDelete = canDelete(wrap);
+    var allowRename = allowDelete && !isReadonly(wrap);
     var allowUpload = canUpload(wrap);
     var listHtml = attachments.length
       ? '<div class="incident-attachments-list">' + attachments.map(function (a) {
@@ -104,8 +105,8 @@
           '</div>' +
           (canView ? '<button type="button" class="btn btn--outline btn--sm" data-action="view" data-id="' + a.id + '">Anzeigen</button>' : '') +
           '<button type="button" class="btn btn--outline btn--sm" data-action="download" data-id="' + a.id + '" data-name="' + esc(a.filename) + '">↓ Download</button>' +
-          (allowDelete ? '<button type="button" class="btn btn--outline btn--sm" data-action="rename" data-id="' + a.id + '" data-name="' + esc(a.filename) + '">Umbenennen</button>' : '') +
-          (allowDelete ? '<button type="button" class="btn btn--danger btn--sm" data-action="delete" data-id="' + a.id + '">✕</button>' : '') +
+          (allowRename ? '<button type="button" class="btn btn--outline btn--sm" data-action="rename" data-id="' + a.id + '" data-name="' + esc(a.filename) + '">Umbenennen</button>' : '') +
+          (allowDelete ? '<button type="button" class="btn btn--danger btn--sm" data-action="delete" data-id="' + a.id + '">Löschen</button>' : '') +
         '</div>';
       }).join('') + '</div>'
       : '<p class="incident-attachments-empty">Keine Anhänge vorhanden.</p>';

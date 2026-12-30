@@ -227,6 +227,7 @@ public class BerichteController {
             populateEinsatzFormModel(model, unit.getId(), report, form, false);
             model.addAttribute("formMode", "view");
             boolean canApprove = canApprove(actor, unit.getId());
+            model.addAttribute("canWrite", canWrite(actor, unit.getId()));
             model.addAttribute("canEditReport", EinsatzberichtAccess.canEdit(report, actor, canApprove));
             model.addAttribute("canRelease", EinsatzberichtAccess.canRelease(report, canApprove, actor));
             model.addAttribute("canArchive", EinsatzberichtAccess.canArchive(report, canApprove, actor));

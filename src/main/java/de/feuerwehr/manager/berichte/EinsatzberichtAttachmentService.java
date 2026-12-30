@@ -76,6 +76,14 @@ public class EinsatzberichtAttachmentService {
             throw new IllegalArgumentException(
                     "Dateityp '" + mimeType + "' ist nicht erlaubt. Erlaubt: Bilder (JPEG/PNG/GIF/WebP), PDF, Word (docx), ODT, Text.");
         }
+        if (mimeType.startsWith("image/")) {
+            filename = sanitizeFilename(AttachmentFileNames.withBerlinTimestampIfGeneric(filename, mimeType));
+        }
+        filename = AttachmentFileNames.uniqueName(
+                filename,
+                attachmentRepository.findByIncidentReportIdOrderByCreatedAtAsc(reportId).stream()
+                        .map(IncidentReportAttachment::getFilename)
+                        .toList());
 
         try {
             return storeBytes(report, filename, mimeType, file.getBytes(), userId, false);
@@ -216,15 +224,19 @@ public class EinsatzberichtAttachmentService {
     }
 
     @Transactional
-    public void delete(long unitId, long reportId, long attachmentId) {
-        requireMutableAttachmentReport(unitId, reportId);
+    public DeletedAttachment delete(long unitId, long reportId, long attachmentId) {
+        IncidentReport report = requireMutableAttachmentReport(unitId, reportId);
         IncidentReportAttachment attachment = attachmentRepository
                 .findByIdAndIncidentReportId(attachmentId, reportId)
                 .orElseThrow(() -> new IllegalArgumentException("Anhang nicht gefunden."));
         String filename = attachment.getFilename();
+        long fileSize = attachment.getFileSize();
+        var createdAt = attachment.getCreatedAt();
+        Long alarmId = report.getDiveraAlarmId();
         deleteStoredFile(reportId, attachment.getStoredName());
         attachmentRepository.delete(attachment);
         leitstellenImportCleanup.onAttachmentDeleted(unitId, reportId, filename);
+        return new DeletedAttachment(filename, fileSize, createdAt, alarmId);
     }
 
     @Transactional
@@ -438,4 +450,6 @@ public class EinsatzberichtAttachmentService {
     }
 
     public record DownloadFile(Resource resource, String filename, String mimeType, long fileSize) {}
+
+    public record DeletedAttachment(String filename, long fileSize, java.time.Instant createdAt, Long alarmId) {}
 }

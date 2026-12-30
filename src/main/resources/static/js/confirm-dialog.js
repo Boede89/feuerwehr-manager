@@ -823,7 +823,7 @@
     deleteAttachment: function () {
       return show({
         title: 'Anhang löschen?',
-        message: 'Die Datei wird dauerhaft aus dem Bericht entfernt.',
+        message: 'Die Datei wird dauerhaft aus dem Bericht entfernt. Ein zugehöriges Bild in der Einsatz-App wird ebenfalls entfernt.',
         confirmLabel: 'Löschen',
         variant: 'danger'
       });

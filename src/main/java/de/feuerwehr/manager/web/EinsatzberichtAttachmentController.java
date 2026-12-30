@@ -1,8 +1,10 @@
 package de.feuerwehr.manager.web;
 
 import de.feuerwehr.manager.berichte.EinsatzberichtAttachmentService;
+import de.feuerwehr.manager.berichte.EinsatzberichtAttachmentService.DeletedAttachment;
 import de.feuerwehr.manager.berichte.EinsatzberichtAttachmentService.DownloadFile;
 import de.feuerwehr.manager.berichte.IncidentAttachmentDto;
+import de.feuerwehr.manager.einsatzapp.EinsatzAppIncidentService;
 import de.feuerwehr.manager.leitstellen.LeitstellenMailImportService;
 import de.feuerwehr.manager.leitstellen.LeitstellenMailPollRunner;
 import de.feuerwehr.manager.security.AccessControlService;
@@ -38,6 +40,7 @@ public class EinsatzberichtAttachmentController {
     private final AccessControlService accessControlService;
     private final UserPermissionService userPermissionService;
     private final EinsatzberichtAttachmentService attachmentService;
+    private final EinsatzAppIncidentService incidentService;
     private final LeitstellenMailPollRunner leitstellenMailPollRunner;
 
     @GetMapping("/{id}/anhaenge")
@@ -109,7 +112,11 @@ public class EinsatzberichtAttachmentController {
         long unit = resolveUnit(unitId, actor);
         requireModuleEnabled(unit);
         requireBerichteWrite(actor, unit);
-        attachmentService.delete(unit, id, aid);
+        DeletedAttachment deleted = attachmentService.delete(unit, id, aid);
+        if (deleted.alarmId() != null) {
+            incidentService.deletePhotosMatchingAttachment(
+                    unit, deleted.alarmId(), deleted.filename(), deleted.fileSize(), deleted.createdAt());
+        }
     }
 
     @PatchMapping("/{id}/anhaenge/{aid}")

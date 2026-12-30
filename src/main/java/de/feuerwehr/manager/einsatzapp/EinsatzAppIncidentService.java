@@ -3,8 +3,10 @@ package de.feuerwehr.manager.einsatzapp;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import de.feuerwehr.manager.atemschutz.AtemschutzService;
+import de.feuerwehr.manager.berichte.AttachmentFileNames;
 import de.feuerwehr.manager.berichte.Besatzungsstaerke;
 import de.feuerwehr.manager.berichte.EinsatzberichtAttachmentService;
+import de.feuerwehr.manager.berichte.IncidentAttachmentDto;
 import de.feuerwehr.manager.berichte.IncidentCrewSupport;
 import de.feuerwehr.manager.berichte.IncidentVehicleCrewRole;
 import de.feuerwehr.manager.berichte.IncidentPersonnelSource;
@@ -545,6 +547,12 @@ public class EinsatzAppIncidentService {
             throw new IllegalArgumentException("Bild ist größer als 12 MB");
         }
         String original = file.getOriginalFilename() != null ? file.getOriginalFilename() : "foto.jpg";
+        original = AttachmentFileNames.withBerlinTimestampIfGeneric(original, contentType);
+        original = AttachmentFileNames.uniqueName(
+                original,
+                photoRepository.findByUnitIdAndAlarmIdOrderByCreatedAtAsc(unitId, alarmId).stream()
+                        .map(EinsatzappBerichtPhoto::getOriginalName)
+                        .toList());
         String stored = UUID.randomUUID() + extension(original, contentType);
         Path dir = photoDir(unitId, alarmId);
         byte[] bytes;
@@ -579,12 +587,36 @@ public class EinsatzAppIncidentService {
         EinsatzappBerichtPhoto photo = photoRepository
                 .findByIdAndUnitIdAndAlarmId(photoId, unitId, alarmId)
                 .orElseThrow(() -> new IllegalArgumentException("Bild nicht gefunden"));
+        Path storedFile = photoDir(unitId, alarmId).resolve(photo.getStoredName());
+        long fileSize = 0L;
         try {
-            Files.deleteIfExists(photoDir(unitId, alarmId).resolve(photo.getStoredName()));
+            if (Files.isRegularFile(storedFile)) {
+                fileSize = Files.size(storedFile);
+            }
+            Files.deleteIfExists(storedFile);
         } catch (IOException ignored) {
             // Datenbankeintrag trotzdem entfernen.
         }
         photoRepository.delete(photo);
+        deleteMatchingReportAttachments(unitId, alarmId, photo.getOriginalName(), fileSize, photo.getCreatedAt());
+        notifyIncidentChanged(unitId, alarmId);
+    }
+
+    /** Entfernt App-Fotos, die zum gelöschten Berichtsbild gehören. */
+    @Transactional
+    public void deletePhotosMatchingAttachment(
+            long unitId, long alarmId, String filename, long fileSize, Instant createdAt) {
+        List<EinsatzappBerichtPhoto> photos = photoRepository.findByUnitIdAndAlarmIdOrderByCreatedAtAsc(unitId, alarmId);
+        EinsatzappBerichtPhoto match = bestPhotoMatch(photos, filename, fileSize, createdAt, unitId, alarmId);
+        if (match == null) {
+            return;
+        }
+        try {
+            Files.deleteIfExists(photoDir(unitId, alarmId).resolve(match.getStoredName()));
+        } catch (IOException ignored) {
+            // Datenbankeintrag trotzdem entfernen.
+        }
+        photoRepository.delete(match);
         notifyIncidentChanged(unitId, alarmId);
     }
 
@@ -1277,6 +1309,114 @@ public class EinsatzAppIncidentService {
         } catch (Exception e) {
             return null;
         }
+    }
+
+    private void deleteMatchingReportAttachments(
+            long unitId, long alarmId, String filename, long fileSize, Instant createdAt) {
+        Optional<IncidentReport> report = linkedReport(unitId, alarmId);
+        if (report.isEmpty() || report.get().getStatus() == IncidentReportStatus.ARCHIVIERT) {
+            return;
+        }
+        long reportId = report.get().getId();
+        List<IncidentAttachmentDto> attachments;
+        try {
+            attachments = attachmentService.list(unitId, reportId);
+        } catch (RuntimeException ignored) {
+            return;
+        }
+        IncidentAttachmentDto match = bestAttachmentMatch(attachments, filename, fileSize, createdAt);
+        if (match == null) {
+            return;
+        }
+        try {
+            attachmentService.delete(unitId, reportId, match.id());
+        } catch (RuntimeException ignored) {
+            // App-Foto ist bereits entfernt; Bericht bleibt ggf. unverändert.
+        }
+    }
+
+    private Optional<IncidentReport> linkedReport(long unitId, long alarmId) {
+        Optional<IncidentReport> report = incidentReportRepository
+                .findByUnitIdAndDiveraAlarmId(unitId, alarmId, testModeService.isEnabled());
+        if (report.isPresent()) {
+            return report;
+        }
+        return incidentReportRepository.findByUnitIdAndDiveraAlarmId(unitId, alarmId, true);
+    }
+
+    private EinsatzappBerichtPhoto bestPhotoMatch(
+            List<EinsatzappBerichtPhoto> photos,
+            String filename,
+            long fileSize,
+            Instant createdAt,
+            long unitId,
+            long alarmId) {
+        List<EinsatzappBerichtPhoto> named = photos.stream()
+                .filter(photo -> filename != null && filename.equalsIgnoreCase(photo.getOriginalName()))
+                .toList();
+        List<EinsatzappBerichtPhoto> candidates = named.isEmpty() ? photos : named;
+        EinsatzappBerichtPhoto best = null;
+        long bestScore = Long.MAX_VALUE;
+        for (EinsatzappBerichtPhoto photo : candidates) {
+            long size = photoFileSize(unitId, alarmId, photo);
+            if (named.isEmpty() && fileSize > 0 && size != fileSize) {
+                continue;
+            }
+            long score = matchScore(size, fileSize, photo.getCreatedAt(), createdAt);
+            if (best == null || score < bestScore) {
+                best = photo;
+                bestScore = score;
+            }
+        }
+        if (best == null) {
+            return null;
+        }
+        if (named.isEmpty() && fileSize > 0 && photoFileSize(unitId, alarmId, best) != fileSize) {
+            return null;
+        }
+        return best;
+    }
+
+    private static IncidentAttachmentDto bestAttachmentMatch(
+            List<IncidentAttachmentDto> attachments, String filename, long fileSize, Instant createdAt) {
+        List<IncidentAttachmentDto> named = attachments.stream()
+                .filter(item -> filename != null && filename.equalsIgnoreCase(item.filename()))
+                .toList();
+        List<IncidentAttachmentDto> candidates = named.isEmpty() ? attachments : named;
+        IncidentAttachmentDto best = null;
+        long bestScore = Long.MAX_VALUE;
+        for (IncidentAttachmentDto item : candidates) {
+            if (named.isEmpty() && fileSize > 0 && item.fileSize() != fileSize) {
+                continue;
+            }
+            if (item.mimeType() == null || !item.mimeType().startsWith("image/")) {
+                continue;
+            }
+            long score = matchScore(item.fileSize(), fileSize, item.createdAt(), createdAt);
+            if (best == null || score < bestScore) {
+                best = item;
+                bestScore = score;
+            }
+        }
+        return best;
+    }
+
+    private long photoFileSize(long unitId, long alarmId, EinsatzappBerichtPhoto photo) {
+        try {
+            Path path = photoDir(unitId, alarmId).resolve(photo.getStoredName());
+            return Files.isRegularFile(path) ? Files.size(path) : -1L;
+        } catch (IOException e) {
+            return -1L;
+        }
+    }
+
+    private static long matchScore(long size, long expectedSize, Instant createdAt, Instant expectedCreatedAt) {
+        long sizePenalty = expectedSize > 0 && size >= 0 && size != expectedSize ? 1_000_000_000L : 0L;
+        long timePenalty = 0L;
+        if (createdAt != null && expectedCreatedAt != null) {
+            timePenalty = Math.abs(createdAt.toEpochMilli() - expectedCreatedAt.toEpochMilli());
+        }
+        return sizePenalty + timePenalty;
     }
 
     private Path photoDir(long unitId, long alarmId) {
