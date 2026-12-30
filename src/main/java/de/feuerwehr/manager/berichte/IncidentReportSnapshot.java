@@ -56,7 +56,7 @@ public final class IncidentReportSnapshot {
             Map.entry("animalsInjured", "Verletzte Tiere"),
             Map.entry("animalsRecovered", "Geborgene Tiere"),
             Map.entry("animalsDead", "Tote Tiere"),
-            Map.entry("materialDamageEntriesJson", "Sachschäden"));
+            Map.entry("materialDamageEntriesJson", "Mängelbericht"));
 
     private IncidentReportSnapshot() {}
 

@@ -415,7 +415,7 @@
     row.dataset.materialDamageIndex = String(index);
     if (readonly) {
       row.innerHTML =
-        '<div class="material-damage-entry__title">Sachschaden ' + (index + 1) + '</div>' +
+        '<div class="material-damage-entry__title">Mangel ' + (index + 1) + '</div>' +
         '<dl class="material-damage-entry__readonly">' +
           '<div><dt>Art</dt><dd>' + esc(mangelAnLabel(entry.mangelAn)) + '</dd></div>' +
           '<div><dt>Bezeichnung</dt><dd>' + esc(entry.bezeichnung || '—') + '</dd></div>' +
@@ -429,7 +429,7 @@
     }
     row.innerHTML =
       '<div class="material-damage-entry__header">' +
-        '<div class="material-damage-entry__title">Sachschaden ' + (index + 1) + '</div>' +
+        '<div class="material-damage-entry__title">Mangel ' + (index + 1) + '</div>' +
         '<button type="button" class="btn btn--outline btn--sm material-damage-entry__remove" ' +
           'data-action="remove-material-damage">Entfernen</button>' +
       '</div>' +
@@ -494,7 +494,7 @@
     wrapEl.innerHTML = '';
     var entries = materialDamageState.length ? materialDamageState : (materialDamageReadonly ? [] : []);
     if (!entries.length && materialDamageReadonly) {
-      wrapEl.innerHTML = '<p class="hint material-damage-details-hint">Keine Sachschäden erfasst.</p>';
+      wrapEl.innerHTML = '<p class="hint material-damage-details-hint">Keine Mängel erfasst.</p>';
       return;
     }
     var list = document.createElement('div');
@@ -508,7 +508,7 @@
       actions.className = 'material-damage-actions';
       actions.innerHTML =
         '<button type="button" class="btn btn--primary btn--sm material-damage-actions__add" ' +
-          'data-action="add-material-damage">+ Sachschaden hinzufügen</button>';
+          'data-action="add-material-damage">+ Mangel hinzufügen</button>';
       actions.querySelector('[data-action="add-material-damage"]')?.addEventListener('click', function () {
         if (wrapEl.querySelector('[data-material-damage-index]')) {
           materialDamageState = collectMaterialState();
