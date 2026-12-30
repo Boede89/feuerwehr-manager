@@ -616,11 +616,10 @@ private fun EinsatzPane(detail: IncidentDetailResponse) {
                     Text("Adresse", color = FeuerwehrTextMuted, fontSize = 14.sp)
                     Text(address, color = FeuerwehrText, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                 }
-                HydrantListCard(hydrants, detail.lat != null && detail.lng != null)
                 InfoCard("Meldung") {
                     Text(detail.text?.ifBlank { null } ?: "Keine Meldung")
                 }
-                InfoCard("Melder") {
+                InfoCard("Meldender") {
                     Text(detail.reporterName?.ifBlank { null } ?: "Kein Name", fontWeight = FontWeight.Medium)
                     Text(detail.reporterPhone?.ifBlank { null } ?: "Keine Telefonnummer", color = FeuerwehrTextMuted)
                     val phone = detail.reporterPhone
@@ -634,6 +633,7 @@ private fun EinsatzPane(detail: IncidentDetailResponse) {
                         ) { Text("Anrufen") }
                     }
                 }
+                HydrantListCard(hydrants, detail.lat != null && detail.lng != null)
             }
         }
     }
