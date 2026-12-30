@@ -99,9 +99,11 @@ import de.feuerwehr.einsatzapp.ui.theme.FeuerwehrRot
 import de.feuerwehr.einsatzapp.ui.theme.FeuerwehrRotDunkel
 import de.feuerwehr.einsatzapp.ui.theme.FeuerwehrText
 import de.feuerwehr.einsatzapp.ui.theme.FeuerwehrTextMuted
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.time.Instant
+import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.Dispatchers
@@ -340,7 +342,7 @@ fun AlarmDetailScreen(
             } else {
                 queueMutation(
                     type = IncidentMutationApplier.TYPE_PHOTO_ADD,
-                    photoName = "kamera.jpg",
+                    photoName = timestampedPhotoName("jpg"),
                     photoMime = "image/jpeg",
                     photoBytes = bytes,
                 )
@@ -372,7 +374,7 @@ fun AlarmDetailScreen(
                 val mime = context.contentResolver.getType(uri) ?: "image/jpeg"
                 queueMutation(
                     type = IncidentMutationApplier.TYPE_PHOTO_ADD,
-                    photoName = "foto.jpg",
+                    photoName = galleryPhotoName(bytes, mime),
                     photoMime = mime,
                     photoBytes = bytes,
                 )
@@ -1257,6 +1259,7 @@ private fun BerichtPane(
                 onDismissRequest = onTogglePhotoMenu,
                 confirmLabel = "Schließen",
                 onConfirm = onTogglePhotoMenu,
+                confirmColor = FeuerwehrGelb,
             ) {
                 Button(
                     onClick = onCamera,
@@ -1268,7 +1271,7 @@ private fun BerichtPane(
                 Button(
                     onClick = onGallery,
                     modifier = Modifier.fillMaxWidth().height(52.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = FeuerwehrRot),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2563EB)),
                 ) {
                     Text("Vorhandenes Bild wählen", fontSize = 18.sp)
                 }
@@ -1538,6 +1541,40 @@ private fun formatAlarmTime(epochSeconds: Long): String {
     return DateTimeFormatter.ofPattern("HH:mm").format(
         Instant.ofEpochSecond(epochSeconds).atZone(ZoneId.of("Europe/Berlin")),
     )
+}
+
+private fun timestampedPhotoName(extension: String, capturedAt: Instant = Instant.now()): String {
+    val stamp = DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss")
+        .format(capturedAt.atZone(ZoneId.of("Europe/Berlin")))
+    val ext = extension.trim().trimStart('.').ifBlank { "jpg" }.lowercase()
+    return "$stamp.$ext"
+}
+
+private fun galleryPhotoName(bytes: ByteArray, mime: String): String {
+    val capturedAt = galleryCapturedAt(bytes) ?: Instant.now()
+    return timestampedPhotoName(extensionForMime(mime), capturedAt)
+}
+
+private fun galleryCapturedAt(bytes: ByteArray): Instant? {
+    val raw = runCatching {
+        val exif = ExifInterface(ByteArrayInputStream(bytes))
+        exif.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL)
+            ?: exif.getAttribute(ExifInterface.TAG_DATETIME)
+    }.getOrNull() ?: return null
+    return runCatching {
+        LocalDateTime.parse(raw, DateTimeFormatter.ofPattern("yyyy:MM:dd HH:mm:ss"))
+            .atZone(ZoneId.of("Europe/Berlin"))
+            .toInstant()
+    }.getOrNull()
+}
+
+private fun extensionForMime(mime: String): String {
+    return when (mime.lowercase()) {
+        "image/png" -> "png"
+        "image/webp" -> "webp"
+        "image/gif" -> "gif"
+        else -> "jpg"
+    }
 }
 
 private fun formatTime(raw: String?): String {

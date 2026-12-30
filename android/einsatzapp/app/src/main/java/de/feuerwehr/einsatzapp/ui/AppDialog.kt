@@ -40,6 +40,7 @@ fun AppDialog(
     confirmEnabled: Boolean = true,
     dismissEnabled: Boolean = true,
     dismissOnBackPress: Boolean = true,
+    confirmColor: Color = FeuerwehrRot,
     content: @Composable () -> Unit,
 ) {
     Dialog(
@@ -97,7 +98,7 @@ fun AppDialog(
                         onClick = onConfirm,
                         enabled = confirmEnabled,
                         modifier = Modifier.weight(1f).height(52.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = FeuerwehrRot),
+                        colors = ButtonDefaults.buttonColors(containerColor = confirmColor),
                     ) {
                         Text(confirmLabel, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                     }
