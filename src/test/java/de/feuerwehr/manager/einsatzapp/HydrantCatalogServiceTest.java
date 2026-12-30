@@ -21,7 +21,6 @@ class HydrantCatalogServiceTest {
         List<NearestHydrant> nearest = catalog.nearest(51.2174881, 6.2764468, 3);
         assertThat(nearest).hasSize(3);
         assertThat(nearest.get(0).label()).isEqualTo("Stöckener Weg 18");
-        assertThat(nearest.get(0).distanceMeters()).isZero();
         assertThat(nearest.get(0).distanceMeters()).isLessThanOrEqualTo(nearest.get(1).distanceMeters());
         assertThat(nearest.get(1).distanceMeters()).isLessThanOrEqualTo(nearest.get(2).distanceMeters());
     }

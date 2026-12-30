@@ -564,9 +564,11 @@ fun AlarmDetailScreen(
 private fun EinsatzPane(detail: IncidentDetailResponse) {
     val context = LocalContext.current
     val address = detail.address?.ifBlank { null } ?: "Keine Adresse"
-    val hydrants = remember(detail.nearestHydrants, detail.lat, detail.lng) {
-        detail.nearestHydrants.ifEmpty {
-            HydrantCatalog.nearest(context, detail.lat, detail.lng)
+    var hydrants by remember(detail.alarmId) { mutableStateOf(detail.nearestHydrants) }
+    var hydrantsVisible by remember(detail.alarmId) { mutableStateOf(false) }
+    LaunchedEffect(detail.alarmId, detail.lat, detail.lng) {
+        hydrants = withContext(Dispatchers.IO) {
+            HydrantCatalog.nearest(context, detail.lat, detail.lng).ifEmpty { detail.nearestHydrants }
         }
     }
     BoxWithConstraints(Modifier.fillMaxSize().padding(12.dp)) {
@@ -584,7 +586,7 @@ private fun EinsatzPane(detail: IncidentDetailResponse) {
                         .clip(RoundedCornerShape(12.dp))
                         .clipToBounds(),
                 ) {
-                    IncidentMap(detail, hydrants, Modifier.fillMaxSize())
+                    IncidentMap(detail, if (hydrantsVisible) hydrants else emptyList(), Modifier.fillMaxSize())
                 }
                 Spacer(Modifier.height(8.dp))
                 Column(
@@ -633,7 +635,16 @@ private fun EinsatzPane(detail: IncidentDetailResponse) {
                         ) { Text("Anrufen") }
                     }
                 }
-                HydrantListCard(hydrants, detail.lat != null && detail.lng != null)
+                HydrantListCard(
+                    hydrants = hydrants,
+                    hasScene = detail.lat != null && detail.lng != null,
+                    selected = hydrantsVisible,
+                    onToggle = {
+                        if (hydrants.isNotEmpty()) {
+                            hydrantsVisible = !hydrantsVisible
+                        }
+                    },
+                )
             }
         }
     }
@@ -1291,11 +1302,26 @@ private fun rememberKurzberichtSpeech(
 }
 
 @Composable
-private fun HydrantListCard(hydrants: List<NearestHydrantDto>, hasScene: Boolean) {
-    InfoCard("Nächste Hydranten") {
+private fun HydrantListCard(
+    hydrants: List<NearestHydrantDto>,
+    hasScene: Boolean,
+    selected: Boolean,
+    onToggle: () -> Unit,
+) {
+    val shape = RoundedCornerShape(12.dp)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .background(if (selected) Color(0xFFE0F2FE) else Color.White, shape)
+            .border(2.dp, if (selected) Color(0xFF0369A1) else Color.Transparent, shape)
+            .clickable(enabled = hydrants.isNotEmpty(), onClick = onToggle)
+            .padding(14.dp),
+    ) {
+        Text("Nächste Hydranten", fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(6.dp))
         when {
             !hasScene -> Text("Einsatzort ohne Position", color = FeuerwehrTextMuted)
-            hydrants.isEmpty() -> Text("Keine Hydranten gefunden", color = FeuerwehrTextMuted)
+            hydrants.isEmpty() -> Text("Hydranten werden ermittelt …", color = FeuerwehrTextMuted)
             else -> hydrants.forEachIndexed { index, hydrant ->
                 Row(
                     Modifier.fillMaxWidth().padding(vertical = 3.dp),
