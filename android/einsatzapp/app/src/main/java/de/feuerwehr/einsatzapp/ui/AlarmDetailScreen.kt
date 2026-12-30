@@ -40,6 +40,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -505,6 +506,12 @@ fun AlarmDetailScreen(
                     val text = note.trim()
                     if (text.isNotEmpty()) {
                         note = ""
+                        queueMutation(type = IncidentMutationApplier.TYPE_RUECKMELDUNG, text = text)
+                    }
+                },
+                onSendSuggestion = { suggestion ->
+                    val text = suggestion.trim()
+                    if (text.isNotEmpty()) {
                         queueMutation(type = IncidentMutationApplier.TYPE_RUECKMELDUNG, text = text)
                     }
                 },
@@ -1038,7 +1045,12 @@ private fun RueckmeldungenPane(
     note: String,
     onNoteChange: (String) -> Unit,
     onSend: () -> Unit,
+    onSendSuggestion: (String) -> Unit,
 ) {
+    val suggestions = listOf(
+        "Keine weiteren Einsatzkräfte erforderlich",
+        "Ohne Alarm EST anfahren",
+    )
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
@@ -1049,13 +1061,49 @@ private fun RueckmeldungenPane(
             )
             Button(onClick = onSend, colors = ButtonDefaults.buttonColors(containerColor = FeuerwehrRot)) { Text("Senden") }
         }
-        Text("Bisherige Rückmeldungen", fontWeight = FontWeight.SemiBold)
-        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            detail.rueckmeldungen.forEach { row ->
-                Row(Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(10.dp)).padding(12.dp)) {
-                    Text(formatTime(row.time), modifier = Modifier.width(72.dp), fontWeight = FontWeight.SemiBold)
-                    Text(row.text ?: "", modifier = Modifier.weight(1f))
-                    Text(row.vehicleLabel ?: "", color = FeuerwehrTextMuted)
+        Row(
+            Modifier.fillMaxWidth().weight(1f),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(
+                Modifier.weight(1f).fillMaxHeight(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text("Bisherige Rückmeldungen", fontWeight = FontWeight.SemiBold, fontSize = 20.sp)
+                Column(
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (detail.rueckmeldungen.isEmpty()) {
+                        Text("Noch keine Rückmeldungen", color = FeuerwehrTextMuted, fontSize = 18.sp)
+                    }
+                    detail.rueckmeldungen.forEach { row ->
+                        Column(
+                            Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(10.dp)).padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(formatTime(row.time), fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                                Text(row.vehicleLabel ?: "", color = FeuerwehrTextMuted, fontSize = 16.sp)
+                            }
+                            Text(row.text ?: "", fontSize = 18.sp)
+                        }
+                    }
+                }
+            }
+            Column(
+                Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text("Vorschläge", fontWeight = FontWeight.SemiBold, fontSize = 20.sp)
+                suggestions.forEach { suggestion ->
+                    Button(
+                        onClick = { onSendSuggestion(suggestion) },
+                        modifier = Modifier.fillMaxWidth().height(72.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = FeuerwehrRot),
+                    ) {
+                        Text(suggestion, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                    }
                 }
             }
         }
@@ -1079,23 +1127,62 @@ private fun BerichtPane(
         Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        val speech = rememberKurzberichtSpeech(text = text, onTextChange = onTextChange)
         Text("Einsatzkurzbericht", fontWeight = FontWeight.SemiBold, fontSize = 20.sp)
-        OutlinedTextField(
-            value = text,
-            onValueChange = onTextChange,
-            modifier = Modifier.fillMaxWidth().height(180.dp),
-        )
-        KurzberichtSpeechControls(
-            text = text,
-            onTextChange = onTextChange,
-        )
-        Button(onClick = onSave, colors = ButtonDefaults.buttonColors(containerColor = FeuerwehrRot)) {
-            Text("Kurzbericht speichern")
+        Box(Modifier.fillMaxWidth().height(180.dp)) {
+            OutlinedTextField(
+                value = text,
+                onValueChange = onTextChange,
+                modifier = Modifier.fillMaxSize(),
+            )
+            IconButton(
+                onClick = speech.onToggle,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(6.dp)
+                    .size(48.dp)
+                    .background(
+                        if (speech.listening) FeuerwehrRotDunkel else FeuerwehrRot,
+                        CircleShape,
+                    ),
+            ) {
+                Icon(
+                    imageVector = if (speech.listening) Icons.Default.Stop else Icons.Default.Mic,
+                    contentDescription = if (speech.listening) "Aufnahme stoppen" else "Spracheingabe",
+                    tint = Color.White,
+                )
+            }
+        }
+        if (!speech.message.isNullOrBlank()) {
+            Text(
+                speech.message ?: "",
+                color = if (speech.listening) FeuerwehrRot else FeuerwehrTextMuted,
+                fontSize = 16.sp,
+            )
+        }
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            OutlinedButton(
+                onClick = onTogglePhotoMenu,
+                modifier = Modifier.height(52.dp),
+            ) {
+                Text("Bild anhängen", fontSize = 18.sp)
+            }
+            Spacer(Modifier.weight(1f))
+            Button(
+                onClick = onSave,
+                modifier = Modifier.height(52.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = FeuerwehrRot),
+            ) {
+                Text("Speichern", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            }
         }
         if (!saveMessage.isNullOrBlank()) {
             Text(saveMessage, color = FeuerwehrGruen, fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
         }
-        OutlinedButton(onClick = onTogglePhotoMenu) { Text("Bild anhängen") }
         if (photoMenu) {
             OutlinedButton(onClick = onCamera, modifier = Modifier.fillMaxWidth()) { Text("Mit Kamera aufnehmen") }
             OutlinedButton(onClick = onGallery, modifier = Modifier.fillMaxWidth()) { Text("Vorhandenes Bild wählen") }
@@ -1109,11 +1196,17 @@ private fun BerichtPane(
     }
 }
 
+private data class KurzberichtSpeechUi(
+    val listening: Boolean,
+    val message: String?,
+    val onToggle: () -> Unit,
+)
+
 @Composable
-private fun KurzberichtSpeechControls(
+private fun rememberKurzberichtSpeech(
     text: String,
     onTextChange: (String) -> Unit,
-) {
+): KurzberichtSpeechUi {
     val context = LocalContext.current
     var listening by remember { mutableStateOf(false) }
     var speechMessage by remember { mutableStateOf<String?>(null) }
@@ -1153,14 +1246,13 @@ private fun KurzberichtSpeechControls(
             speechMessage = "Ohne Mikrofonzugriff ist keine Spracheingabe möglich."
         }
     }
-
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(
-            onClick = {
-                if (listening) {
-                    dictation.stop()
-                    return@Button
-                }
+    return KurzberichtSpeechUi(
+        listening = listening,
+        message = speechMessage,
+        onToggle = {
+            if (listening) {
+                dictation.stop()
+            } else {
                 val granted = ContextCompat.checkSelfPermission(
                     context,
                     Manifest.permission.RECORD_AUDIO,
@@ -1172,31 +1264,9 @@ private fun KurzberichtSpeechControls(
                 } else {
                     permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                 }
-            },
-            modifier = Modifier.fillMaxWidth().height(52.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = if (listening) FeuerwehrRotDunkel else FeuerwehrRot,
-            ),
-        ) {
-            Icon(
-                imageVector = if (listening) Icons.Default.Stop else Icons.Default.Mic,
-                contentDescription = null,
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                if (listening) "Aufnahme stoppen" else "Text per Sprache eingeben",
-                fontSize = 18.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
-        }
-        if (!speechMessage.isNullOrBlank()) {
-            Text(
-                speechMessage ?: "",
-                color = if (listening) FeuerwehrRot else FeuerwehrTextMuted,
-                fontSize = 16.sp,
-            )
-        }
-    }
+            }
+        },
+    )
 }
 
 @Composable
