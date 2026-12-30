@@ -44,7 +44,8 @@
     if (!reportId || !unitId) {
       return Promise.resolve({
         hasMaterialDamages: fromFormMaengel,
-        hasDeployedEquipment: fromForm
+        hasDeployedEquipment: fromForm,
+        hasPhotoAttachments: false
       });
     }
     return fetch(
@@ -55,19 +56,22 @@
       if (!res.ok) {
         return {
           hasMaterialDamages: fromFormMaengel,
-          hasDeployedEquipment: fromForm
+          hasDeployedEquipment: fromForm,
+          hasPhotoAttachments: false
         };
       }
       return res.json().then(function (data) {
         return {
           hasMaterialDamages: fromFormMaengel || !!data.hasMaterialDamages,
-          hasDeployedEquipment: fromForm || !!data.hasDeployedEquipment
+          hasDeployedEquipment: fromForm || !!data.hasDeployedEquipment,
+          hasPhotoAttachments: !!data.hasPhotoAttachments
         };
       });
     }).catch(function () {
       return {
         hasMaterialDamages: fromFormMaengel,
-        hasDeployedEquipment: fromForm
+        hasDeployedEquipment: fromForm,
+        hasPhotoAttachments: false
       };
     });
   }
@@ -115,7 +119,8 @@
           return {
             ok: true,
             hasDeployedEquipment: !!(check && check.hasDeployedEquipment),
-            hasMaterialDamages: !!(check && check.hasMaterialDamages)
+            hasMaterialDamages: !!(check && check.hasMaterialDamages),
+            hasPhotoAttachments: !!(check && check.hasPhotoAttachments)
           };
         });
       }
@@ -127,7 +132,8 @@
           return {
             ok: true,
             hasDeployedEquipment: !!(check && check.hasDeployedEquipment),
-            hasMaterialDamages: !!(check && check.hasMaterialDamages)
+            hasMaterialDamages: !!(check && check.hasMaterialDamages),
+            hasPhotoAttachments: !!(check && check.hasPhotoAttachments)
           };
         });
       }

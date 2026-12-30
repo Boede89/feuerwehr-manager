@@ -243,7 +243,7 @@
     };
   }
 
-  var EINSATZ_RELEASE_FIELD_NAMES = ['printReport', 'createGeraetewart', 'printGeraetewart', 'printMaengel'];
+  var EINSATZ_RELEASE_FIELD_NAMES = ['printReport', 'printPhotos', 'createGeraetewart', 'printGeraetewart', 'printMaengel'];
 
   function releaseDefaultsFromElement(el) {
     if (!el || !el.dataset) {
@@ -255,7 +255,8 @@
       printGeraetewart: el.dataset.releasePrintGeraetewart === 'true',
       printMaengel: el.dataset.releasePrintMaengel === 'true',
       hasMaterialDamages: el.dataset.releaseHasMaterialDamages === 'true',
-      hasDeployedEquipment: el.dataset.releaseHasDeployedEquipment === 'true'
+      hasDeployedEquipment: el.dataset.releaseHasDeployedEquipment === 'true',
+      hasPhotoAttachments: el.dataset.releaseHasPhotoAttachments === 'true'
     };
   }
 
@@ -301,6 +302,7 @@
     var d = defaults || {};
     var hasMaengel = !!d.hasMaterialDamages;
     var hasGeraete = !!d.hasDeployedEquipment;
+    var hasPhotos = !!d.hasPhotoAttachments;
     activeCheckboxes = [
       {
         id: 'fw-confirm-print-report',
@@ -309,6 +311,14 @@
         checked: !!d.printReport
       }
     ];
+    if (hasPhotos) {
+      activeCheckboxes.push({
+        id: 'fw-confirm-print-photos',
+        name: 'printPhotos',
+        label: 'Angehängte Fotos drucken',
+        checked: true
+      });
+    }
     if (hasGeraete) {
       activeCheckboxes.push(
         {
@@ -340,6 +350,14 @@
       'Einsatzbericht drucken',
       d.printReport
     );
+    if (hasPhotos) {
+      html += checkboxMarkup(
+        'fw-confirm-print-photos',
+        'printPhotos',
+        'Angehängte Fotos drucken',
+        true
+      );
+    }
     if (hasGeraete) {
       html +=
         '<div class="confirm-dialog__checkbox-row">' +
@@ -559,6 +577,9 @@
             }
             if (prep && prep.hasDeployedEquipment) {
               defaults.hasDeployedEquipment = true;
+            }
+            if (prep && prep.hasPhotoAttachments) {
+              defaults.hasPhotoAttachments = true;
             }
             if (!defaults.hasDeployedEquipment) {
               defaults.createGeraetewart = false;

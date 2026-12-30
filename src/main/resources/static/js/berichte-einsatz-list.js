@@ -145,7 +145,9 @@
       printMaengel: root.dataset.releasePrintMaengel === 'true',
       hasMaterialDamages: !!(prep && prep.hasMaterialDamages)
         || (meta && meta.hasMaterialDamages === 'true'),
-      hasDeployedEquipment: hasGeraete
+      hasDeployedEquipment: hasGeraete,
+      hasPhotoAttachments: !!(prep && prep.hasPhotoAttachments)
+        || (meta && meta.hasPhotoAttachments === 'true')
     };
     return defaults;
   }
@@ -196,6 +198,9 @@
         }
         if (result && result.printReport) {
           extras.printReport = true;
+        }
+        if (result && result.printPhotos) {
+          extras.printPhotos = true;
         }
         if (result && result.printGeraetewart) {
           extras.printGeraetewart = true;
@@ -418,6 +423,9 @@
           }
           if (result && result.printReport) {
             extras.printReport = true;
+          }
+          if (result && result.printPhotos) {
+            extras.printPhotos = true;
           }
           if (result && result.printGeraetewart) {
             extras.printGeraetewart = true;

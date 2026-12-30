@@ -19,6 +19,9 @@ import de.feuerwehr.manager.berichte.EinsatzberichtListResponse;
 import de.feuerwehr.manager.berichte.EinsatzberichtReleaseValidationResult;
 import de.feuerwehr.manager.berichte.AnwesenheitslistePdfService;
 import de.feuerwehr.manager.berichte.EinsatzberichtPdfService;
+import de.feuerwehr.manager.berichte.EinsatzberichtPhotoAttachmentService;
+import de.feuerwehr.manager.berichte.EinsatzberichtPhotoPrintService;
+import de.feuerwehr.manager.berichte.EinsatzberichtPrintablePhoto;
 import de.feuerwehr.manager.berichte.ForeignPersonOption;
 import de.feuerwehr.manager.berichte.ForeignUnitOption;
 import de.feuerwehr.manager.berichte.IncidentReport;
@@ -94,6 +97,8 @@ public class BerichteController {
     private final UserPermissionService userPermissionService;
     private final EinsatzberichtService einsatzberichtService;
     private final EinsatzberichtPdfService einsatzberichtPdfService;
+    private final EinsatzberichtPhotoAttachmentService einsatzberichtPhotoAttachmentService;
+    private final EinsatzberichtPhotoPrintService einsatzberichtPhotoPrintService;
     private final DiveraEinsatzberichtSyncService diveraEinsatzberichtSyncService;
     private final EinsatzAppIncidentService einsatzAppIncidentService;
     private final AnwesenheitslisteService anwesenheitslisteService;
@@ -208,7 +213,8 @@ public class BerichteController {
         IncidentReport report = einsatzberichtService.requireReport(unitId, id);
         return Map.of(
                 "hasMaterialDamages", einsatzberichtService.hasMaterialDamageEntries(report),
-                "hasDeployedEquipment", einsatzberichtService.hasDeployedEquipment(report));
+                "hasDeployedEquipment", einsatzberichtService.hasDeployedEquipment(report),
+                "hasPhotoAttachments", einsatzberichtPhotoAttachmentService.hasPrintablePhotos(unitId, id));
     }
 
     @GetMapping("/einsatzberichte/{id}/modal")
@@ -239,6 +245,9 @@ public class BerichteController {
             model.addAttribute("modalTitle", number + " — " + stichwort);
             model.addAttribute("releaseHasMaterialDamages", einsatzberichtService.hasMaterialDamageEntries(report));
             model.addAttribute("releaseHasDeployedEquipment", einsatzberichtService.hasDeployedEquipment(report));
+            model.addAttribute(
+                    "releaseHasPhotoAttachments",
+                    einsatzberichtPhotoAttachmentService.hasPrintablePhotos(unit.getId(), report.getId()));
             addEinsatzReleaseDefaults(model, unit.getId());
             return "berichte/einsatzbericht-modal-body";
         } catch (IllegalArgumentException e) {
@@ -458,6 +467,7 @@ public class BerichteController {
             @RequestParam(name = "printReport", defaultValue = "false") boolean printReport,
             @RequestParam(name = "printGeraetewart", defaultValue = "false") boolean printGeraetewart,
             @RequestParam(name = "printMaengel", defaultValue = "false") boolean printMaengel,
+            @RequestParam(name = "printPhotos", defaultValue = "false") boolean printPhotos,
             @PathVariable long id,
             RedirectAttributes redirectAttributes) {
         try {
@@ -548,6 +558,39 @@ public class BerichteController {
                             printResult.success() ? "OK" : printResult.message());
                 } catch (IllegalArgumentException e) {
                     followUpMessages.add("Druck: " + e.getMessage());
+                }
+            }
+            if (printPhotos) {
+                try {
+                    List<EinsatzberichtPrintablePhoto> photos =
+                            einsatzberichtPhotoAttachmentService.loadPrintablePhotos(unit.getId(), effectiveReportId);
+                    if (photos.isEmpty()) {
+                        followUpMessages.add("Fotos drucken: Keine Berichtsfotos vorhanden.");
+                    } else {
+                        EinsatzberichtPhotoPrintService.PhotoPrintPdf photoPdf =
+                                einsatzberichtPhotoPrintService.renderPdf(photos);
+                        CupsPrintService.CupsPrintResult printResult =
+                                unitPrintSettingsService.printPdf(unit.getId(), photoPdf.pdf());
+                        if (printResult.success()) {
+                            followUpMessages.add(
+                                    photoPdf.printedCount() == 1
+                                            ? "1 Foto wurde zum Drucken gesendet."
+                                            : photoPdf.printedCount() + " Fotos wurden zum Drucken gesendet.");
+                        } else {
+                            followUpMessages.add("Fotos drucken: " + printResult.message());
+                        }
+                        if (!photoPdf.skippedFilenames().isEmpty()) {
+                            followUpMessages.add(
+                                    "Fotos übersprungen: " + String.join(", ", photoPdf.skippedFilenames()) + ".");
+                        }
+                        log.info(
+                                "Einsatzbericht-Fotodruck nach Freigabe {} ({} Fotos): {}",
+                                id,
+                                photoPdf.printedCount(),
+                                printResult.success() ? "OK" : printResult.message());
+                    }
+                } catch (IllegalArgumentException e) {
+                    followUpMessages.add("Fotos drucken: " + e.getMessage());
                 }
             }
             if (printGeraetewart) {
@@ -2094,6 +2137,9 @@ public class BerichteController {
         model.addAttribute(
                 "releaseHasDeployedEquipment",
                 report != null && einsatzberichtService.hasDeployedEquipment(report));
+        model.addAttribute(
+                "releaseHasPhotoAttachments",
+                report != null && einsatzberichtPhotoAttachmentService.hasPrintablePhotos(unitId, report.getId()));
     }
 
     private void addEinsatzReleaseDefaults(Model model, long unitId) {
