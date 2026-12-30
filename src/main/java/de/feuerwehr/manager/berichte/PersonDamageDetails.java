@@ -3,33 +3,30 @@ package de.feuerwehr.manager.berichte;
 import java.util.ArrayList;
 import java.util.List;
 
-public record PersonDamageDetails(
-        List<PersonDamageEntry> rescued,
-        List<PersonDamageEntry> injured,
-        List<PersonDamageEntry> recovered,
-        List<PersonDamageEntry> dead) {
+public record PersonDamageDetails(List<PersonDamageEntry> persons) {
 
     public static PersonDamageDetails empty() {
-        return new PersonDamageDetails(List.of(), List.of(), List.of(), List.of());
+        return new PersonDamageDetails(List.of());
     }
 
     public PersonDamageDetails normalized(int rescuedCount, int injuredCount, int recoveredCount, int deadCount) {
-        return new PersonDamageDetails(
-                fitList(rescued, rescuedCount),
-                fitList(injured, injuredCount),
-                fitList(recovered, recoveredCount),
-                fitList(dead, deadCount));
-    }
-
-    private static List<PersonDamageEntry> fitList(List<PersonDamageEntry> source, int count) {
-        int target = Math.max(0, count);
-        List<PersonDamageEntry> items = source != null ? new ArrayList<>(source) : new ArrayList<>();
-        while (items.size() < target) {
+        int minCount = Math.max(
+                Math.max(Math.max(0, rescuedCount), Math.max(0, injuredCount)),
+                Math.max(Math.max(0, recoveredCount), Math.max(0, deadCount)));
+        List<PersonDamageEntry> items = persons != null ? new ArrayList<>(persons) : new ArrayList<>();
+        while (items.size() > minCount && isEmpty(items.get(items.size() - 1))) {
+            items.remove(items.size() - 1);
+        }
+        while (items.size() < minCount) {
             items.add(PersonDamageEntry.empty());
         }
-        if (items.size() > target) {
-            return new ArrayList<>(items.subList(0, target));
-        }
-        return items;
+        return new PersonDamageDetails(items);
+    }
+
+    private static boolean isEmpty(PersonDamageEntry entry) {
+        return entry == null
+                || ((entry.name() == null || entry.name().isBlank())
+                        && (entry.address() == null || entry.address().isBlank())
+                        && (entry.birthdate() == null || entry.birthdate().isBlank()));
     }
 }

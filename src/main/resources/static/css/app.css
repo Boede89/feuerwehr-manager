@@ -7161,13 +7161,30 @@ span.course-plan-chip {
   border-top: 1px dashed var(--border);
 }
 
+.person-damage-entry__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
 .person-damage-entry__title {
-  margin: 0 0 8px;
+  margin: 0;
   font-size: var(--fs-xs);
   font-weight: 600;
   color: var(--text-muted);
   text-transform: uppercase;
   letter-spacing: 0.03em;
+}
+
+.person-damage-actions {
+  margin-top: 6px;
+}
+
+.person-damage-actions__add {
+  width: 100%;
+  justify-content: center;
 }
 
 .person-damage-entry__fields .form-group label {

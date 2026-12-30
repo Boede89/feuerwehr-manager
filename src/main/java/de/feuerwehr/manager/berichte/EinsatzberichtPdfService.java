@@ -339,29 +339,22 @@ public class EinsatzberichtPdfService {
                         report.getPersonsRecovered(),
                         report.getPersonsDead());
         List<EinsatzberichtPdfPersonDamageRow> rows = new ArrayList<>();
-        appendPersonDamageCategory(rows, "Gerettete Person", details.rescued());
-        appendPersonDamageCategory(rows, "Verletzte Person", details.injured());
-        appendPersonDamageCategory(rows, "Geborgene Person", details.recovered());
-        appendPersonDamageCategory(rows, "Verstorbene Person", details.dead());
-        return rows;
-    }
-
-    private static void appendPersonDamageCategory(
-            List<EinsatzberichtPdfPersonDamageRow> rows, String labelPrefix, List<PersonDamageEntry> entries) {
-        if (entries == null || entries.isEmpty()) {
-            return;
+        List<PersonDamageEntry> persons = details.persons();
+        if (persons == null || persons.isEmpty()) {
+            return rows;
         }
-        for (int index = 0; index < entries.size(); index++) {
-            PersonDamageEntry entry = entries.get(index);
+        for (int index = 0; index < persons.size(); index++) {
+            PersonDamageEntry entry = persons.get(index);
             if (!hasPersonDamageContent(entry)) {
                 continue;
             }
             rows.add(new EinsatzberichtPdfPersonDamageRow(
-                    labelPrefix + " " + (index + 1),
+                    "Person " + (index + 1),
                     nullToDash(entry.name()),
                     nullToDash(entry.address()),
                     formatBirthdate(entry.birthdate())));
         }
+        return rows;
     }
 
     private static boolean hasPersonDamageContent(PersonDamageEntry entry) {

@@ -2,10 +2,10 @@
   'use strict';
 
   var CATEGORIES = [
-    { key: 'rescued', countId: 'personsRescued', label: 'Gerettet', personLabel: 'Gerettete Person' },
-    { key: 'injured', countId: 'personsInjured', label: 'Verletzt', personLabel: 'Verletzte Person' },
-    { key: 'recovered', countId: 'personsRecovered', label: 'Geborgen', personLabel: 'Geborgene Person' },
-    { key: 'dead', countId: 'personsDead', label: 'Verstorben', personLabel: 'Verstorbene Person' }
+    { key: 'rescued', countId: 'personsRescued', label: 'Gerettet' },
+    { key: 'injured', countId: 'personsInjured', label: 'Verletzt' },
+    { key: 'recovered', countId: 'personsRecovered', label: 'Geborgen' },
+    { key: 'dead', countId: 'personsDead', label: 'Verstorben' }
   ];
 
   function esc(text) {
@@ -14,46 +14,92 @@
     return div.innerHTML;
   }
 
+  function normalizeEntry(item) {
+    return {
+      name: item && item.name ? String(item.name) : '',
+      address: item && item.address ? String(item.address) : '',
+      birthdate: item && item.birthdate ? String(item.birthdate) : ''
+    };
+  }
+
+  function entryHasContent(entry) {
+    return Boolean(
+      (entry && entry.name && String(entry.name).trim())
+        || (entry && entry.address && String(entry.address).trim())
+        || (entry && entry.birthdate && String(entry.birthdate).trim())
+    );
+  }
+
+  function entryIdentity(entry) {
+    return [
+      entry && entry.name ? String(entry.name).trim().toLowerCase() : '',
+      entry && entry.address ? String(entry.address).trim().toLowerCase() : '',
+      entry && entry.birthdate ? String(entry.birthdate).trim().toLowerCase() : ''
+    ].join('\u0001');
+  }
+
+  function flattenLegacy(parsed) {
+    var persons = [];
+    var seen = {};
+    CATEGORIES.forEach(function (category) {
+      var list = parsed && Array.isArray(parsed[category.key]) ? parsed[category.key] : [];
+      list.forEach(function (item) {
+        var entry = normalizeEntry(item);
+        if (!entryHasContent(entry)) {
+          return;
+        }
+        var key = entryIdentity(entry);
+        if (seen[key]) {
+          return;
+        }
+        seen[key] = true;
+        persons.push(entry);
+      });
+    });
+    return persons;
+  }
+
   function parseInitial(raw) {
     if (!raw) {
       return emptyDetails();
     }
     try {
       var parsed = JSON.parse(raw);
-      return {
-        rescued: Array.isArray(parsed.rescued) ? parsed.rescued : [],
-        injured: Array.isArray(parsed.injured) ? parsed.injured : [],
-        recovered: Array.isArray(parsed.recovered) ? parsed.recovered : [],
-        dead: Array.isArray(parsed.dead) ? parsed.dead : []
-      };
+      if (parsed && Array.isArray(parsed.persons)) {
+        return { persons: parsed.persons.map(normalizeEntry) };
+      }
+      return { persons: flattenLegacy(parsed || {}) };
     } catch (e) {
       return emptyDetails();
     }
   }
 
   function emptyDetails() {
-    return { rescued: [], injured: [], recovered: [], dead: [] };
+    return { persons: [] };
   }
 
   function emptyEntry() {
     return { name: '', address: '', birthdate: '' };
   }
 
-  function fitEntries(list, count) {
-    var items = Array.isArray(list) ? list.slice() : [];
-    while (items.length < count) {
+  function maxPersonCount() {
+    return CATEGORIES.reduce(function (max, category) {
+      return Math.max(max, readCount(category.countId));
+    }, 0);
+  }
+
+  function fitPersons(list, minCount, trimEmptyExtras) {
+    var items = Array.isArray(list) ? list.map(normalizeEntry) : [];
+    var target = Math.max(0, minCount);
+    if (trimEmptyExtras !== false) {
+      while (items.length > target && !entryHasContent(items[items.length - 1])) {
+        items.pop();
+      }
+    }
+    while (items.length < target) {
       items.push(emptyEntry());
     }
-    if (items.length > count) {
-      items = items.slice(0, count);
-    }
-    return items.map(function (item) {
-      return {
-        name: item && item.name ? String(item.name) : '',
-        address: item && item.address ? String(item.address) : '',
-        birthdate: item && item.birthdate ? String(item.birthdate) : ''
-      };
-    });
+    return items;
   }
 
   function readCount(id) {
@@ -86,31 +132,31 @@
   }
 
   function collectState(current) {
-    var next = emptyDetails();
-    CATEGORIES.forEach(function (category) {
-      var count = readCount(category.countId);
-      next[category.key] = fitEntries(current[category.key], count);
-      var section = document.querySelector('[data-person-damage-category="' + category.key + '"]');
-      if (!section) {
+    var persons = current && Array.isArray(current.persons) ? current.persons.map(normalizeEntry) : [];
+    if (!wrap) {
+      return { persons: persons };
+    }
+    var rows = wrap.querySelectorAll('[data-person-damage-index]');
+    if (!rows.length) {
+      return { persons: persons };
+    }
+    var next = [];
+    rows.forEach(function (row) {
+      var idx = Number(row.dataset.personDamageIndex);
+      if (!Number.isFinite(idx) || idx < 0) {
         return;
       }
-      section.querySelectorAll('[data-person-damage-index]').forEach(function (row) {
-        var idx = Number(row.dataset.personDamageIndex);
-        if (!Number.isFinite(idx) || idx < 0 || idx >= count) {
-          return;
-        }
-        var nameInput = row.querySelector('[data-field="name"]');
-        var addressInput = row.querySelector('[data-field="address"]');
-        var birthdateInput = row.querySelector('[data-field="birthdate"]');
-        var birthdate = birthdateInput && birthdateInput.value ? birthdateInput.value : null;
-        next[category.key][idx] = {
-          name: nameInput ? nameInput.value.trim() : '',
-          address: addressInput ? addressInput.value.trim() : '',
-          birthdate: birthdate
-        };
-      });
+      var nameInput = row.querySelector('[data-field="name"]');
+      var addressInput = row.querySelector('[data-field="address"]');
+      var birthdateInput = row.querySelector('[data-field="birthdate"]');
+      var birthdate = birthdateInput && birthdateInput.value ? birthdateInput.value : '';
+      next[idx] = {
+        name: nameInput ? nameInput.value.trim() : '',
+        address: addressInput ? addressInput.value.trim() : '',
+        birthdate: birthdate
+      };
     });
-    return next;
+    return { persons: next.map(normalizeEntry) };
   }
 
   function syncHidden(state) {
@@ -566,6 +612,9 @@
   function syncBeforeSave() {
     ensurePersonDamagesEnabled();
     state = collectState(state);
+    if (personDamagesActive()) {
+      state.persons = fitPersons(state.persons, maxPersonCount(), true);
+    }
     syncHidden(state);
     perpetratorState = collectPerpetratorState();
     syncPerpetratorHidden();
@@ -573,12 +622,18 @@
     syncMaterialHidden(materialDamageState);
   }
 
-  function renderEntry(category, index, entry, readonly) {
+  function renderEntry(index, entry, readonly, minCount) {
     var row = document.createElement('div');
     row.className = 'person-damage-entry';
     row.dataset.personDamageIndex = String(index);
+    var canRemove = !readonly && index >= minCount;
     row.innerHTML =
-      '<div class="person-damage-entry__title">' + esc(category.personLabel) + ' ' + (index + 1) + '</div>' +
+      '<div class="person-damage-entry__header">' +
+        '<div class="person-damage-entry__title">Person ' + (index + 1) + '</div>' +
+        (canRemove
+          ? '<button type="button" class="btn btn--outline btn--sm" data-action="remove-person-damage">Entfernen</button>'
+          : '') +
+      '</div>' +
       '<div class="incident-form-grid-3 person-damage-entry__fields">' +
         '<div class="form-group">' +
           '<label>Name</label>' +
@@ -604,25 +659,19 @@
         input.addEventListener('input', onFieldChange);
         input.addEventListener('change', onFieldChange);
       });
+      var removeBtn = row.querySelector('[data-action="remove-person-damage"]');
+      if (removeBtn) {
+        removeBtn.addEventListener('click', function () {
+          state = collectState(state);
+          if (index >= 0 && index < state.persons.length) {
+            state.persons.splice(index, 1);
+          }
+          state.persons = fitPersons(state.persons, maxPersonCount(), true);
+          render({ skipCollect: true, keepEmptyExtras: false });
+        });
+      }
     }
     return row;
-  }
-
-  function renderCategory(category, entries, readonly) {
-    if (!entries.length) {
-      return null;
-    }
-    var section = document.createElement('div');
-    section.className = 'person-damage-category';
-    section.dataset.personDamageCategory = category.key;
-    var title = document.createElement('h5');
-    title.className = 'person-damage-category__title';
-    title.textContent = category.label + ' (' + entries.length + ')';
-    section.appendChild(title);
-    entries.forEach(function (entry, index) {
-      section.appendChild(renderEntry(category, index, entry, readonly));
-    });
-    return section;
   }
 
   var state = emptyDetails();
@@ -634,29 +683,55 @@
     syncHidden(state);
   }
 
-  function render() {
+  function render(options) {
     if (!wrap) {
       return;
     }
-    state = collectState(state);
+    if (!options || options.skipCollect !== true) {
+      state = collectState(state);
+    }
     wrap.innerHTML = '';
     if (!personDamagesActive()) {
       syncHidden(emptyDetails());
       return;
     }
-    var hasAny = false;
-    CATEGORIES.forEach(function (category) {
-      var count = readCount(category.countId);
-      var entries = fitEntries(state[category.key], count);
-      state[category.key] = entries;
-      var section = renderCategory(category, entries, readonly);
-      if (section) {
-        wrap.appendChild(section);
-        hasAny = true;
-      }
-    });
-    if (!hasAny) {
+    var minCount = maxPersonCount();
+    var keepEmptyExtras = Boolean(options && options.keepEmptyExtras);
+    state.persons = fitPersons(state.persons, minCount, !keepEmptyExtras);
+    if (!state.persons.length) {
       wrap.innerHTML = '<p class="hint person-damage-details-hint">Tragen Sie bei den Personenschäden eine Anzahl ein, um die Detailfelder anzuzeigen.</p>';
+      syncHidden(state);
+      return;
+    }
+    var section = document.createElement('div');
+    section.className = 'person-damage-category';
+    var title = document.createElement('h5');
+    title.className = 'person-damage-category__title';
+    title.textContent = 'Betroffene Personen (' + state.persons.length + ')';
+    section.appendChild(title);
+    if (!readonly) {
+      var hint = document.createElement('p');
+      hint.className = 'hint person-damage-details-hint';
+      hint.textContent = 'Eine gerettete Person kann zugleich verletzt sein. Mit + erfassen Sie weitere Personen.';
+      section.appendChild(hint);
+    }
+    state.persons.forEach(function (entry, index) {
+      section.appendChild(renderEntry(index, entry, readonly, minCount));
+    });
+    wrap.appendChild(section);
+    if (!readonly) {
+      var actions = document.createElement('div');
+      actions.className = 'person-damage-actions';
+      actions.innerHTML =
+        '<button type="button" class="btn btn--primary btn--sm person-damage-actions__add" ' +
+          'data-action="add-person-damage">+ Person hinzufügen</button>';
+      actions.querySelector('[data-action="add-person-damage"]')?.addEventListener('click', function () {
+        state = collectState(state);
+        state.persons = fitPersons(state.persons, maxPersonCount(), false);
+        state.persons.push(emptyEntry());
+        render({ skipCollect: true, keepEmptyExtras: true });
+      });
+      wrap.appendChild(actions);
     }
     syncHidden(state);
   }
