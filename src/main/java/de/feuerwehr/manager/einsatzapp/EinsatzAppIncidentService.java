@@ -88,6 +88,7 @@ public class EinsatzAppIncidentService {
     private final EinsatzberichtAttachmentService attachmentService;
     private final StorageProperties storageProperties;
     private final ObjectMapper objectMapper;
+    private final HydrantCatalogService hydrantCatalogService;
 
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(4)).build();
     private final Map<String, GeoPoint> geocodeCache = new ConcurrentHashMap<>();
@@ -151,12 +152,13 @@ public class EinsatzAppIncidentService {
             List<RueckmeldungRow> rueckmeldungen,
             String kurzbericht,
             List<PhotoRow> photos,
-            List<HiddenPerson> hiddenPersons) {
+            List<HiddenPerson> hiddenPersons,
+            List<HydrantCatalogService.NearestHydrant> nearestHydrants) {
 
         public static IncidentView fail(String message) {
             return new IncidentView(
                     false, message, 0, null, null, null, null, null, null, 0, false, null, null, null, null, "0/0/0/0",
-                    List.of(), List.of(), List.of(), List.of(), List.of(), null, List.of(), List.of());
+                    List.of(), List.of(), List.of(), List.of(), List.of(), null, List.of(), List.of(), List.of());
         }
     }
 
@@ -341,7 +343,11 @@ public class EinsatzAppIncidentService {
                 notes,
                 kurzbericht,
                 photos,
-                hiddenPersons);
+                hiddenPersons,
+                hydrantCatalogService.nearest(
+                        scene != null ? scene.lat() : null,
+                        scene != null ? scene.lng() : null,
+                        3));
     }
 
     @Transactional

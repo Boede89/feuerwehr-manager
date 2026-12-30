@@ -71,6 +71,17 @@ data class IncidentDetailResponse(
     val kurzbericht: String? = null,
     val photos: List<PhotoDto> = emptyList(),
     val hiddenPersons: List<HiddenPersonDto> = emptyList(),
+    val nearestHydrants: List<NearestHydrantDto> = emptyList(),
+)
+
+data class NearestHydrantDto(
+    val id: String? = null,
+    val label: String? = null,
+    val street: String? = null,
+    val houseNumber: String? = null,
+    val lat: Double = 0.0,
+    val lng: Double = 0.0,
+    val distanceMeters: Int = 0,
 )
 
 data class VehicleTileDto(

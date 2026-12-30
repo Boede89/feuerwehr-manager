@@ -101,3 +101,35 @@ fun vehicleNameMarkerIcon(context: Context, name: String): Drawable {
         setBounds(0, 0, width, height)
     }
 }
+
+fun hydrantMarkerIcon(context: Context, rank: Int): Drawable {
+    val density = context.resources.displayMetrics.density
+    val size = (42 * density).toInt().coerceAtLeast(64)
+    val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap)
+    val cx = size / 2f
+    val cy = size / 2f
+    val radius = size * 0.38f
+    val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#55000000") }
+    canvas.drawCircle(cx + 1.2f * density, cy + 1.6f * density, radius, shadow)
+    val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#0369A1") }
+    canvas.drawCircle(cx, cy, radius, fill)
+    val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE
+        style = Paint.Style.STROKE
+        strokeWidth = 2.4f * density
+    }
+    canvas.drawCircle(cx, cy, radius, ring)
+    val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE
+        textSize = 16f * density
+        typeface = Typeface.DEFAULT_BOLD
+        textAlign = Paint.Align.CENTER
+    }
+    val metrics = textPaint.fontMetrics
+    val textBaseline = cy - (metrics.ascent + metrics.descent) / 2f
+    canvas.drawText(rank.toString(), cx, textBaseline, textPaint)
+    return BitmapDrawable(context.resources, bitmap).apply {
+        setBounds(0, 0, size, size)
+    }
+}

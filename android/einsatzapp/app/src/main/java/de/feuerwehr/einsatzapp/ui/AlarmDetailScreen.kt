@@ -69,7 +69,9 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.compose.runtime.collectAsState
 import de.feuerwehr.einsatzapp.data.FeuerwehrApiClient
+import de.feuerwehr.einsatzapp.data.HydrantCatalog
 import de.feuerwehr.einsatzapp.data.IncidentDetailResponse
+import de.feuerwehr.einsatzapp.data.NearestHydrantDto
 import de.feuerwehr.einsatzapp.data.IncidentMutationApplier
 import de.feuerwehr.einsatzapp.data.IncidentSyncBus
 import de.feuerwehr.einsatzapp.data.OfflineMutation
@@ -103,6 +105,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.osmdroid.config.Configuration
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
+import org.osmdroid.util.BoundingBox
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.Marker
@@ -561,6 +564,11 @@ fun AlarmDetailScreen(
 private fun EinsatzPane(detail: IncidentDetailResponse) {
     val context = LocalContext.current
     val address = detail.address?.ifBlank { null } ?: "Keine Adresse"
+    val hydrants = remember(detail.nearestHydrants, detail.lat, detail.lng) {
+        detail.nearestHydrants.ifEmpty {
+            HydrantCatalog.nearest(context, detail.lat, detail.lng)
+        }
+    }
     BoxWithConstraints(Modifier.fillMaxSize().padding(12.dp)) {
         val dataWidth = when {
             maxWidth >= 1100.dp -> 400.dp
@@ -576,7 +584,7 @@ private fun EinsatzPane(detail: IncidentDetailResponse) {
                         .clip(RoundedCornerShape(12.dp))
                         .clipToBounds(),
                 ) {
-                    IncidentMap(detail, Modifier.fillMaxSize())
+                    IncidentMap(detail, hydrants, Modifier.fillMaxSize())
                 }
                 Spacer(Modifier.height(8.dp))
                 Column(
@@ -589,6 +597,8 @@ private fun EinsatzPane(detail: IncidentDetailResponse) {
                     Text("Einsatzort", color = FeuerwehrTextMuted, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                     Text(address, color = FeuerwehrText, fontWeight = FontWeight.Bold, fontSize = 22.sp)
                 }
+                Spacer(Modifier.height(8.dp))
+                HydrantListCard(hydrants, detail.lat != null && detail.lng != null)
                 Spacer(Modifier.height(8.dp))
                 Button(
                     onClick = { openNavigation(context, detail) },
@@ -1020,7 +1030,7 @@ private fun FahrzeugePane(detail: IncidentDetailResponse) {
                     .clip(RoundedCornerShape(12.dp))
                     .clipToBounds(),
             ) {
-                IncidentMap(detail, Modifier.fillMaxSize())
+                IncidentMap(detail, emptyList(), Modifier.fillMaxSize())
             }
             Text("Karte zeigt die Einsatzstelle und die aktuellen Fahrzeugpositionen.", color = FeuerwehrTextMuted, fontSize = 12.sp)
         }
@@ -1282,7 +1292,41 @@ private fun rememberKurzberichtSpeech(
 }
 
 @Composable
-private fun IncidentMap(detail: IncidentDetailResponse, modifier: Modifier) {
+private fun HydrantListCard(hydrants: List<NearestHydrantDto>, hasScene: Boolean) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .background(Color.White, RoundedCornerShape(12.dp))
+            .border(1.dp, FeuerwehrBorder, RoundedCornerShape(12.dp))
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+    ) {
+        Text("Nächste Hydranten", color = FeuerwehrTextMuted, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+        Spacer(Modifier.height(6.dp))
+        when {
+            !hasScene -> Text("Einsatzort ohne Position", color = FeuerwehrTextMuted, fontSize = 16.sp)
+            hydrants.isEmpty() -> Text("Keine Hydranten gefunden", color = FeuerwehrTextMuted, fontSize = 16.sp)
+            else -> hydrants.forEachIndexed { index, hydrant ->
+                Row(
+                    Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "${index + 1}. ${hydrant.label?.ifBlank { null } ?: "Hydrant"}",
+                        color = FeuerwehrText,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 18.sp,
+                        modifier = Modifier.weight(1f).padding(end = 12.dp),
+                    )
+                    Text("${hydrant.distanceMeters} m", color = FeuerwehrText, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun IncidentMap(detail: IncidentDetailResponse, hydrants: List<NearestHydrantDto>, modifier: Modifier) {
     val context = LocalContext.current
     val lat = detail.lat
     val lng = detail.lng
@@ -1313,11 +1357,23 @@ private fun IncidentMap(detail: IncidentDetailResponse, modifier: Modifier) {
         update = { map ->
             map.clipToOutline = true
             map.clipChildren = true
-            val sceneKey = "$lat,$lng"
+            val sceneKey = "$lat,$lng," + hydrants.joinToString(",") { "${it.id}:${it.lat}:${it.lng}" }
             if (map.tag != sceneKey) {
-                map.controller.setZoom(16.5)
-                map.controller.setCenter(GeoPoint(lat, lng))
                 map.tag = sceneKey
+                val points = ArrayList<GeoPoint>()
+                points.add(GeoPoint(lat, lng))
+                hydrants.forEach { hydrant -> points.add(GeoPoint(hydrant.lat, hydrant.lng)) }
+                map.post {
+                    if (points.size > 1) {
+                        map.zoomToBoundingBox(BoundingBox.fromGeoPoints(points).increaseByScale(1.35f), false)
+                        if (map.zoomLevelDouble > 17.0) {
+                            map.controller.setZoom(17.0)
+                        }
+                    } else {
+                        map.controller.setZoom(16.5)
+                        map.controller.setCenter(GeoPoint(lat, lng))
+                    }
+                }
             }
             map.overlays.removeAll { it is Marker }
             val scene = Marker(map)
@@ -1326,6 +1382,15 @@ private fun IncidentMap(detail: IncidentDetailResponse, modifier: Modifier) {
             scene.icon = flameMarkerIcon(map.context)
             scene.setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
             map.overlays.add(scene)
+            hydrants.forEachIndexed { index, hydrant ->
+                val marker = Marker(map)
+                marker.position = GeoPoint(hydrant.lat, hydrant.lng)
+                marker.title = hydrant.label ?: "Hydrant"
+                marker.snippet = "${hydrant.distanceMeters} m"
+                marker.icon = hydrantMarkerIcon(map.context, index + 1)
+                marker.setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+                map.overlays.add(marker)
+            }
             detail.vehicleStatuses.forEach { vehicle ->
                 val vLat = vehicle.lat ?: return@forEach
                 val vLng = vehicle.lng ?: return@forEach
