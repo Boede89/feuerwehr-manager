@@ -540,6 +540,7 @@ public class UnitAdminService {
         shadow.setServiceStatus(prod.getServiceStatus());
         shadow.setNotes(prod.getNotes());
         shadow.setActive(prod.isActive());
+        shadow.setEinsatzappVisible(prod.isEinsatzappVisible());
         shadow.setSortOrder(prod.getSortOrder());
         shadow.setTestData(true);
         shadow.setProductionSourceId(prod.getId());

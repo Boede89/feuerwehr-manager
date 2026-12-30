@@ -58,12 +58,17 @@ public class EinsatzAppVehicleTestAlarmService {
     private static final String[] RANDOM_STREETS = {
         "Hauptstraße",
         "Kirchstraße",
-        "Schulstraße",
         "Gartenstraße",
         "Bahnhofstraße",
         "Dorfstraße",
-        "Mühlenweg",
-        "Lindenstraße"
+        "Amerner Straße",
+        "Boisheimer Straße",
+        "Lange Straße",
+        "Antoniusstraße",
+        "Hermann-Löns-Straße",
+        "Felderseite",
+        "Kockskamp",
+        "Geneschen"
     };
     private static final String[] RANDOM_REPORTERS = {
         "M. Schneider", "A. Hoffmann", "K. Becker", "S. Wagner", "T. Richter"

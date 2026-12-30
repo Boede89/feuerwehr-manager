@@ -1138,7 +1138,7 @@ public class EinsatzAppIncidentService {
                     Vehicle::getId,
                     Comparator.comparing(Vehicle::getSortOrder).thenComparing(Vehicle::getName));
         }
-        return vehicles.stream().filter(Vehicle::isActive).toList();
+        return vehicles.stream().filter(Vehicle::isActive).filter(Vehicle::isEinsatzappVisible).toList();
     }
 
     private Vehicle matchVehicle(AppUserDetails actor, List<Vehicle> vehicles) {

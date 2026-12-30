@@ -70,6 +70,9 @@ public class Vehicle {
     @Column(nullable = false)
     private boolean active = true;
 
+    @Column(name = "einsatzapp_visible", nullable = false)
+    private boolean einsatzappVisible = true;
+
     @Column(name = "sort_order", nullable = false)
     private int sortOrder;
 

@@ -11,366 +11,462 @@
 
   <div th:replace="~{fragments/flash-messages :: alerts}"></div>
 
-  <div class="card">
-    <div class="card__header">Einsatz-App für die Tablets</div>
-    <div class="card__body">
-      <dl class="detail-list">
-        <dt>Aktuelle Version</dt>
-        <dd>
-          <strong th:if="${appRelease != null and appRelease.available}"
-                  th:text="${appRelease.versionName}">0.1.10</strong>
-          <span th:unless="${appRelease != null and appRelease.available}">Noch keine APK vorhanden</span>
-        </dd>
-        <dt>Versionscode</dt>
-        <dd th:text="${appRelease != null and appRelease.available ? appRelease.versionCode : '—'}">—</dd>
-        <dt th:if="${appRelease != null and appRelease.available and appRelease.uploadedAt != null}">Hochgeladen</dt>
-        <dd th:if="${appRelease != null and appRelease.available and appRelease.uploadedAt != null}"
-            th:text="${#temporals.format(appRelease.uploadedAt.atZone(T(java.time.ZoneId).of('Europe/Berlin')), 'dd.MM.yyyy HH:mm')}">—</dd>
-      </dl>
-      <p class="hint">
-        Die APK kommt mit dem Server aus dem GitHub-Repository. Nach einem Server-Update liegt hier automatisch die neue Version.
-        Die Tablets können sie herunterladen. In der App erscheint ein Update-Hinweis, sobald eine neuere Version bereitsteht.
-      </p>
-      <a class="btn btn--primary" th:if="${appRelease != null and appRelease.available}"
-         th:href="@{/einsatzapp/apk(unit=${unitId})}">APK herunterladen</a>
-      <p class="hint" style="margin-top: 1rem;">Optional kann hier zusätzlich eine APK hochgeladen werden.</p>
-      <form method="post" th:action="@{/einsatzapp/apk}" enctype="multipart/form-data" class="form-grid" style="margin-top: 0.5rem;">
-        <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
-        <input type="hidden" name="unit" th:value="${unitId}"/>
-        <div class="form-group">
-          <label for="apkFile">Neue APK</label>
-          <input id="apkFile" name="apkFile" type="file" accept=".apk,application/vnd.android.package-archive" required/>
-        </div>
-        <div class="form-group">
-          <label for="apkVersionName">Version</label>
-          <input id="apkVersionName" name="versionName" type="text" maxlength="32" required
-                 th:value="${appRelease != null and appRelease.available ? appRelease.versionName : ''}"
-                 placeholder="z. B. 0.1.10"/>
-        </div>
-        <div class="form-group">
-          <label for="apkVersionCode">Versionscode</label>
-          <input id="apkVersionCode" name="versionCode" type="number" min="1" required
-                 th:value="${appRelease != null and appRelease.available ? appRelease.versionCode : ''}"
-                 placeholder="z. B. 11"/>
-        </div>
-        <div class="form-group form-group--full">
-          <button type="submit" class="btn btn--primary">APK hochladen</button>
-        </div>
-      </form>
+  <nav class="einsatzapp-tabs" aria-label="Einsatz-App Bereiche">
+    <a class="einsatzapp-tabs__item" th:classappend="${tab == 'download'} ? ' active' : ''"
+       th:href="@{/einsatzapp(unit=${unitId}, tab='download')}">Download</a>
+    <a class="einsatzapp-tabs__item" th:classappend="${tab == 'testalarm'} ? ' active' : ''"
+       th:href="@{/einsatzapp(unit=${unitId}, tab='testalarm')}">Testalarm</a>
+    <a class="einsatzapp-tabs__item" th:classappend="${tab == 'benutzer'} ? ' active' : ''"
+       th:href="@{/einsatzapp(unit=${unitId}, tab='benutzer')}">Benutzer</a>
+    <a class="einsatzapp-tabs__item" th:classappend="${tab == 'fahrzeuge'} ? ' active' : ''"
+       th:href="@{/einsatzapp(unit=${unitId}, tab='fahrzeuge')}">Fahrzeuge</a>
+  </nav>
+
+  <div th:if="${tab == 'download'}">
+    <div class="card">
+      <div class="card__header">Einsatz-App für die Tablets</div>
+      <div class="card__body">
+        <dl class="detail-list">
+          <dt>Aktuelle Version</dt>
+          <dd>
+            <strong th:if="${appRelease != null and appRelease.available}"
+                    th:text="${appRelease.versionName}">0.1.10</strong>
+            <span th:unless="${appRelease != null and appRelease.available}">Noch keine APK vorhanden</span>
+          </dd>
+          <dt>Versionscode</dt>
+          <dd th:text="${appRelease != null and appRelease.available ? appRelease.versionCode : '—'}">—</dd>
+          <dt th:if="${appRelease != null and appRelease.available and appRelease.uploadedAt != null}">Hochgeladen</dt>
+          <dd th:if="${appRelease != null and appRelease.available and appRelease.uploadedAt != null}"
+              th:text="${#temporals.format(appRelease.uploadedAt.atZone(T(java.time.ZoneId).of('Europe/Berlin')), 'dd.MM.yyyy HH:mm')}">—</dd>
+        </dl>
+        <p class="hint">
+          Die APK kommt mit dem Server aus dem GitHub-Repository. Nach einem Server-Update liegt hier automatisch die neue Version.
+          Die Tablets können sie herunterladen. In der App erscheint ein Update-Hinweis, sobald eine neuere Version bereitsteht.
+        </p>
+        <a class="btn btn--primary" th:if="${appRelease != null and appRelease.available}"
+           th:href="@{/einsatzapp/apk(unit=${unitId})}">APK herunterladen</a>
+        <p class="hint" style="margin-top: 1rem;">Optional kann hier zusätzlich eine APK hochgeladen werden.</p>
+        <form method="post" th:action="@{/einsatzapp/apk}" enctype="multipart/form-data" class="form-grid" style="margin-top: 0.5rem;">
+          <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+          <input type="hidden" name="unit" th:value="${unitId}"/>
+          <div class="form-group">
+            <label for="apkFile">Neue APK</label>
+            <input id="apkFile" name="apkFile" type="file" accept=".apk,application/vnd.android.package-archive" required/>
+          </div>
+          <div class="form-group">
+            <label for="apkVersionName">Version</label>
+            <input id="apkVersionName" name="versionName" type="text" maxlength="32" required
+                   th:value="${appRelease != null and appRelease.available ? appRelease.versionName : ''}"
+                   placeholder="z. B. 0.1.10"/>
+          </div>
+          <div class="form-group">
+            <label for="apkVersionCode">Versionscode</label>
+            <input id="apkVersionCode" name="versionCode" type="number" min="1" required
+                   th:value="${appRelease != null and appRelease.available ? appRelease.versionCode : ''}"
+                   placeholder="z. B. 11"/>
+          </div>
+          <div class="form-group form-group--full">
+            <button type="submit" class="btn btn--primary">APK hochladen</button>
+          </div>
+        </form>
+      </div>
     </div>
-  </div>
 
-  <p class="hint" th:if="${vehicleTestReportId != null}">
-    <a th:href="@{/berichte/einsatzberichte/{id}(id=${vehicleTestReportId}, unit=${unitId})}">Einsatzbericht öffnen</a>
-  </p>
-
-  <div class="card mt-md">
-    <div class="card__header">Testalarm an Fahrzeuge</div>
-    <div class="card__body">
-      <p class="hint" style="margin-top: 0;">
-        Der Testalarm erscheint auf den ausgewählten Fahrzeug-Tablets. Die Adresse liegt immer im Ort der Einheit.
-        Rückmeldungen werden aus echten Personen der Einheit erzeugt. Zum Testalarm wird ein Einsatzbericht angelegt
-        und beim Beenden wieder gelöscht.
-      </p>
-      <p class="hint" th:if="${unitCity != null}">Ort der Einheit: <strong th:text="${unitCity}">Amern</strong></p>
-      <form method="post" th:action="@{/einsatzapp/test-alarm}" id="vehicle-test-alarm-form">
-        <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
-        <input type="hidden" name="unit" th:value="${unitId}"/>
-        <div class="form-group">
-          <span class="form-label">Fahrzeuge</span>
-          <div th:if="${vehicleTestTargets == null or #lists.isEmpty(vehicleTestTargets)}">
-            <p class="hint">Zuerst unter Admin → Benutzer Fahrzeugbenutzer anlegen.</p>
-          </div>
-          <div th:each="target : ${vehicleTestTargets}">
-            <label class="checkbox-row">
-              <input type="checkbox" name="vehicleIds" th:value="${target.vehicleId}" checked/>
-              <span th:text="${target.vehicleName + ' (' + target.username + ')'}">LF 10</span>
-            </label>
-          </div>
-        </div>
-        <div class="form-group">
-          <label for="testAlarmSavedPhone">Telefonnummer für Testalarme</label>
-          <input id="testAlarmSavedPhone" name="reporterPhone" type="text" maxlength="64"
-                 th:value="${testAlarmPhone}" placeholder="z. B. 0172 1234567"/>
-          <p class="hint">Wird gespeichert und auch bei Zufallsdaten mitgeschickt, damit der Anrufen-Button getestet werden kann.</p>
-        </div>
-        <div class="form-group">
-          <span class="form-label">Daten</span>
-          <div class="radio-group">
-            <label class="radio-row">
-              <input type="radio" name="dataMode" value="random" checked data-test-alarm-mode/>
-              <span>Zufallsdaten erzeugen</span>
-            </label>
-            <label class="radio-row">
-              <input type="radio" name="dataMode" value="manual" data-test-alarm-mode/>
-              <span>Daten manuell eingeben</span>
-            </label>
-          </div>
-        </div>
-        <div id="vehicle-test-alarm-manual" hidden>
-          <div class="form-grid">
-            <div class="form-group">
-              <label for="testAlarmTitle">Stichwort</label>
-              <input id="testAlarmTitle" name="title" type="text" maxlength="512"/>
-            </div>
-            <div class="form-group">
-              <label for="testAlarmStreet">Straße</label>
-              <input id="testAlarmStreet" name="street" type="text" maxlength="255"/>
-            </div>
-            <div class="form-group">
-              <label for="testAlarmHouseNumber">Hausnummer</label>
-              <input id="testAlarmHouseNumber" name="houseNumber" type="text" maxlength="32"/>
-            </div>
-            <div class="form-group">
-              <label for="testAlarmReporter">Meldender</label>
-              <input id="testAlarmReporter" name="reporterName" type="text" maxlength="255"/>
-            </div>
-            <div class="form-group form-group--full">
-              <label for="testAlarmText">Meldung</label>
-              <textarea id="testAlarmText" name="text" rows="3" maxlength="2000"></textarea>
-            </div>
-          </div>
-        </div>
-        <button type="submit" class="btn btn--primary"
-                th:disabled="${vehicleTestTargets == null or #lists.isEmpty(vehicleTestTargets)}">Testalarm senden</button>
-        <button type="submit" class="btn btn--outline"
-                th:formaction="@{/einsatzapp/test-alarm-phone}">Telefonnummer speichern</button>
-      </form>
+    <div class="card mt-md">
+      <div class="card__header">Status</div>
+      <div class="card__body">
+        <dl class="detail-list">
+          <dt>Push pro Einheit</dt>
+          <dd>
+            <span class="badge" th:classappend="${pushEnabled} ? ' active' : ' inactive'"
+                  th:text="${pushEnabled} ? 'Aktiv' : 'Deaktiviert'">Deaktiviert</span>
+          </dd>
+          <dt>FCM (Server)</dt>
+          <dd>
+            <span class="badge" th:classappend="${fcmConfigured} ? ' active' : ' inactive'"
+                  th:text="${fcmConfigured} ? 'Konfiguriert' : 'Nicht konfiguriert'">—</span>
+          </dd>
+          <dt>Registrierte Geräte</dt>
+          <dd th:text="${deviceCount}">0</dd>
+        </dl>
+        <p class="hint" style="margin-top: 1rem;" th:if="${!fcmConfigured}">
+          Firebase-Dienstkonto unter
+          <a th:href="@{/settings/einsatzapp(unit=${unitId})}">Einsatz-App-Einstellungen</a>
+          hochladen (Admin → Module → Einsatz-App → Einstellungen).
+        </p>
+        <a class="btn btn--outline btn--sm" style="margin-top: 0.75rem;"
+           th:href="@{/settings/einsatzapp(unit=${unitId})}">Einstellungen öffnen</a>
+      </div>
     </div>
-  </div>
 
-  <div class="card mt-md" th:if="${openVehicleTestAlarms != null and !#lists.isEmpty(openVehicleTestAlarms)}">
-    <div class="card__header">Laufende Testalarme</div>
-    <div class="card__body card__body--flush">
-      <div class="table-wrapper">
-        <table class="table">
-          <thead>
-          <tr>
-            <th>Stichwort</th>
-            <th>Adresse</th>
-            <th>Bericht</th>
-            <th></th>
-          </tr>
-          </thead>
-          <tbody>
-          <tr th:each="alarm : ${openVehicleTestAlarms}">
-            <td th:text="${alarm.title}">B1</td>
-            <td th:text="${alarm.address}">Adresse</td>
-            <td>
-              <a th:if="${alarm.reportId != null}"
-                 th:href="@{/berichte/einsatzberichte/{id}(id=${alarm.reportId}, unit=${unitId})}">Öffnen</a>
-              <span th:unless="${alarm.reportId != null}">—</span>
-            </td>
-            <td>
-              <form method="post" class="table-inline-form"
-                    th:action="@{/einsatzapp/test-alarm/{id}/close(id=${alarm.id})}"
-                    onsubmit="return confirm('Testalarm beenden und den Einsatzbericht löschen?');">
-                <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
-                <input type="hidden" name="unit" th:value="${unitId}"/>
-                <button type="submit" class="btn btn--outline btn--sm">Beenden</button>
-              </form>
-            </td>
-          </tr>
-          </tbody>
-        </table>
+    <div class="card mt-md">
+      <div class="card__header">Letzte Push-Versuche</div>
+      <div class="card__body card__body--flush">
+        <div class="table-wrapper" th:if="${!#lists.isEmpty(recentPushLog)}">
+          <table class="table">
+            <thead>
+            <tr>
+              <th>Zeit</th>
+              <th>Einsatz</th>
+              <th>Ziele</th>
+              <th>Gesendet</th>
+              <th>Hinweis</th>
+            </tr>
+            </thead>
+            <tbody>
+            <tr th:each="row : ${recentPushLog}">
+              <td class="text-muted text-sm"
+                  th:text="${row.createdAt != null ? #temporals.format(row.createdAt.atZone(T(java.time.ZoneId).of('Europe/Berlin')), 'dd.MM.yyyy HH:mm') : '—'}">—</td>
+              <td th:text="${row.alarmTitle != null ? row.alarmTitle : ('#' + row.diveraAlarmId)}">Einsatz</td>
+              <td th:text="${row.tokensTargeted}">0</td>
+              <td th:text="${row.tokensSent}">0</td>
+              <td class="text-muted text-sm" th:text="${row.errorMessage != null ? row.errorMessage : '—'}">—</td>
+            </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="table-empty" th:if="${#lists.isEmpty(recentPushLog)}">
+          Noch keine Push-Versuche protokolliert.
+          Unter <a th:href="@{/settings/einsatzapp(unit=${unitId})}">Einsatz-App-Einstellungen</a>
+          kann ein <strong>Test-Push</strong> ausgelöst werden — danach erscheint hier der Grund (z. B. fehlendes FCM oder keine Geräte).
+        </p>
+      </div>
+    </div>
+
+    <div class="card mt-md">
+      <div class="card__header">API für die Android-App</div>
+      <div class="card__body">
+        <ul class="hint" style="margin-top: 0;">
+          <li><code>POST /api/v1/auth/login</code> — Anmeldung (Session-Cookie)</li>
+          <li><code>POST /api/v1/einsatzapp/devices</code> — FCM-Token registrieren</li>
+          <li><code>DELETE /api/v1/einsatzapp/devices</code> — FCM-Token entfernen</li>
+          <li><code>GET /api/v1/units/{unitId}/divera/alarms</code> — Einsatzdetails</li>
+          <li><code>GET /api/v1/einsatzapp/release</code> — aktuelle App-Version</li>
+          <li><code>GET /api/v1/einsatzapp/release/apk</code> — APK-Download für Updates</li>
+        </ul>
+        <p class="hint">Details: <code>docs/EINSATZ-APP.md</code></p>
       </div>
     </div>
   </div>
 
-  <div class="card mt-md">
-    <div class="card__header">Status</div>
-    <div class="card__body">
-      <dl class="detail-list">
-        <dt>Push pro Einheit</dt>
-        <dd>
-          <span class="badge" th:classappend="${pushEnabled} ? ' active' : ' inactive'"
-                th:text="${pushEnabled} ? 'Aktiv' : 'Deaktiviert'">Deaktiviert</span>
-        </dd>
-        <dt>FCM (Server)</dt>
-        <dd>
-          <span class="badge" th:classappend="${fcmConfigured} ? ' active' : ' inactive'"
-                th:text="${fcmConfigured} ? 'Konfiguriert' : 'Nicht konfiguriert'">—</span>
-        </dd>
-        <dt>Registrierte Geräte</dt>
-        <dd th:text="${deviceCount}">0</dd>
-      </dl>
-      <p class="hint" style="margin-top: 1rem;" th:if="${!fcmConfigured}">
-        Firebase-Dienstkonto unter
-        <a th:href="@{/settings/einsatzapp(unit=${unitId})}">Einsatz-App-Einstellungen</a>
-        hochladen (Admin → Module → Einsatz-App → Einstellungen).
-      </p>
-      <a class="btn btn--outline btn--sm" style="margin-top: 0.75rem;"
-         th:href="@{/settings/einsatzapp(unit=${unitId})}">Einstellungen öffnen</a>
-    </div>
-  </div>
+  <div th:if="${tab == 'testalarm'}">
+    <p class="hint" th:if="${vehicleTestReportId != null}">
+      <a th:href="@{/berichte/einsatzberichte/{id}(id=${vehicleTestReportId}, unit=${unitId})}">Einsatzbericht öffnen</a>
+    </p>
 
-  <div class="card mt-md">
-    <div class="card__header">Angemeldete App-Nutzer</div>
-    <div class="card__body card__body--flush">
-      <p class="hint" style="padding: 0 1rem 0.75rem;">
-        Benutzer mit installierter Einsatz-App, die sich mindestens einmal angemeldet und das Gerät registriert haben.
-        <strong>Push</strong> = Berechtigung „Einsatz-App“ (Lesen) für diese Einheit.
-        Mit <strong>Abmelden</strong> wird das Tablet abgemeldet, zum Beispiel bei Diebstahl. Danach kommen keine Einsatzdaten und keine Push-Nachrichten mehr an, und der Benutzer verschwindet aus dieser Tabelle.
-      </p>
-      <div class="table-wrapper" th:if="${!#lists.isEmpty(registeredUsers)}">
-        <table class="table">
-          <thead>
-          <tr>
-            <th>Benutzer</th>
-            <th>Geräte</th>
-            <th>Erstmals</th>
-            <th>Zuletzt aktiv</th>
-            <th>Push</th>
-            <th>Aktion</th>
-          </tr>
-          </thead>
-          <tbody>
-          <tr th:each="row : ${registeredUsers}">
-            <td>
-              <span th:text="${row.displayName}">Max Mustermann</span>
-              <span class="text-muted text-sm" th:text="'(' + ${row.username} + ')'">(max)</span>
-            </td>
-            <td>
-              <span th:text="${row.deviceCount}">1</span>
-              <span class="text-muted text-sm" th:if="${row.deviceSummary != null}"
-                    th:text="' — ' + ${row.deviceSummary}"> — Pixel</span>
-            </td>
-            <td class="text-muted text-sm"
-                th:text="${row.firstRegisteredAt != null ? #temporals.format(row.firstRegisteredAt.atZone(T(java.time.ZoneId).of('Europe/Berlin')), 'dd.MM.yyyy HH:mm') : '—'}">—</td>
-            <td class="text-muted text-sm"
-                th:text="${row.lastSeenAt != null ? #temporals.format(row.lastSeenAt.atZone(T(java.time.ZoneId).of('Europe/Berlin')), 'dd.MM.yyyy HH:mm') : '—'}">—</td>
-            <td>
-              <span class="badge" th:classappend="${row.pushEligible} ? ' active' : ' inactive'"
-                    th:text="${row.pushEligible} ? 'Ja' : 'Nein'">Ja</span>
-            </td>
-            <td>
-              <form method="post"
-                    th:action="@{/einsatzapp/users/{id}/revoke(id=${row.userId})}"
-                    data-confirm
-                    data-confirm-title="App-Benutzer abmelden?"
-                    data-confirm-message="Das Tablet wird abgemeldet und erhält keine Einsatzdaten und keine Push-Nachrichten mehr. Eine erneute Anmeldung ist erst nach Freigabe möglich."
-                    data-confirm-label="Abmelden"
-                    data-confirm-variant="danger">
-                <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
-                <input type="hidden" name="unit" th:value="${unitId}"/>
-                <button type="submit" class="btn btn--danger btn--sm">Abmelden</button>
-              </form>
-            </td>
-          </tr>
-          </tbody>
-        </table>
+    <div class="card">
+      <div class="card__header">Testalarm an Fahrzeuge</div>
+      <div class="card__body">
+        <p class="hint" style="margin-top: 0;">
+          Der Testalarm erscheint auf den ausgewählten Fahrzeug-Tablets. Die Adresse liegt immer im Ort der Einheit.
+          Rückmeldungen werden aus echten Personen der Einheit erzeugt. Zum Testalarm wird ein Einsatzbericht angelegt
+          und beim Beenden wieder gelöscht.
+        </p>
+        <p class="hint" th:if="${unitCity != null}">Ort der Einheit: <strong th:text="${unitCity}">Amern</strong></p>
+        <form method="post" th:action="@{/einsatzapp/test-alarm}" id="vehicle-test-alarm-form">
+          <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+          <input type="hidden" name="unit" th:value="${unitId}"/>
+          <div class="form-group">
+            <span class="form-label">Fahrzeuge</span>
+            <div th:if="${vehicleTestTargets == null or #lists.isEmpty(vehicleTestTargets)}">
+              <p class="hint">Zuerst unter dem Reiter Benutzer einen Fahrzeugbenutzer anlegen.</p>
+            </div>
+            <div th:each="target : ${vehicleTestTargets}">
+              <label class="checkbox-row">
+                <input type="checkbox" name="vehicleIds" th:value="${target.vehicleId}" checked/>
+                <span th:text="${target.vehicleName + ' (' + target.username + ')'}">LF 10</span>
+              </label>
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="testAlarmSavedPhone">Telefonnummer für Testalarme</label>
+            <input id="testAlarmSavedPhone" name="reporterPhone" type="text" maxlength="64"
+                   th:value="${testAlarmPhone}" placeholder="z. B. 0172 1234567"/>
+            <p class="hint">Wird gespeichert und auch bei Zufallsdaten mitgeschickt, damit der Anrufen-Button getestet werden kann.</p>
+          </div>
+          <div class="form-group">
+            <span class="form-label">Daten</span>
+            <div class="radio-group">
+              <label class="radio-row">
+                <input type="radio" name="dataMode" value="random" checked data-test-alarm-mode/>
+                <span>Zufallsdaten erzeugen</span>
+              </label>
+              <label class="radio-row">
+                <input type="radio" name="dataMode" value="manual" data-test-alarm-mode/>
+                <span>Daten manuell eingeben</span>
+              </label>
+            </div>
+          </div>
+          <div id="vehicle-test-alarm-manual" hidden>
+            <div class="form-grid">
+              <div class="form-group">
+                <label for="testAlarmTitle">Stichwort</label>
+                <input id="testAlarmTitle" name="title" type="text" maxlength="512"/>
+              </div>
+              <div class="form-group">
+                <label for="testAlarmStreet">Straße</label>
+                <input id="testAlarmStreet" name="street" type="text" maxlength="255"/>
+              </div>
+              <div class="form-group">
+                <label for="testAlarmHouseNumber">Hausnummer</label>
+                <input id="testAlarmHouseNumber" name="houseNumber" type="text" maxlength="32"/>
+              </div>
+              <div class="form-group">
+                <label for="testAlarmReporter">Meldender</label>
+                <input id="testAlarmReporter" name="reporterName" type="text" maxlength="255"/>
+              </div>
+              <div class="form-group form-group--full">
+                <label for="testAlarmText">Meldung</label>
+                <textarea id="testAlarmText" name="text" rows="3" maxlength="2000"></textarea>
+              </div>
+            </div>
+          </div>
+          <button type="submit" class="btn btn--primary"
+                  th:disabled="${vehicleTestTargets == null or #lists.isEmpty(vehicleTestTargets)}">Testalarm senden</button>
+          <button type="submit" class="btn btn--outline"
+                  th:formaction="@{/einsatzapp/test-alarm-phone}">Telefonnummer speichern</button>
+        </form>
       </div>
-      <p class="table-empty" th:if="${#lists.isEmpty(registeredUsers)}">
-        Noch keine App-Anmeldungen für diese Einheit registriert.
-      </p>
     </div>
-  </div>
 
-  <div class="card mt-md" th:if="${revokedUsers != null and !#lists.isEmpty(revokedUsers)}">
-    <div class="card__header">Abgemeldete App-Benutzer</div>
-    <div class="card__body card__body--flush">
-      <p class="hint" style="padding: 0 1rem 0.75rem;">
-        Diese Benutzer sind gesperrt und erscheinen nicht mehr bei den angemeldeten App-Nutzern.
-        Mit <strong>Wieder zulassen</strong> darf sich ein Ersatztablet erneut anmelden.
-      </p>
-      <div class="table-wrapper">
-        <table class="table">
-          <thead>
-          <tr>
-            <th>Benutzer</th>
-            <th>Abgemeldet</th>
-            <th>Aktion</th>
-          </tr>
-          </thead>
-          <tbody>
-          <tr th:each="row : ${revokedUsers}">
-            <td>
-              <span th:text="${row.displayName}">Max Mustermann</span>
-              <span class="text-muted text-sm" th:text="'(' + ${row.username} + ')'">(max)</span>
-            </td>
-            <td class="text-muted text-sm"
-                th:text="${row.lastSeenAt != null ? #temporals.format(row.lastSeenAt.atZone(T(java.time.ZoneId).of('Europe/Berlin')), 'dd.MM.yyyy HH:mm') : '—'}">—</td>
-            <td>
-              <form method="post" th:action="@{/einsatzapp/users/{id}/allow(id=${row.userId})}">
-                <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
-                <input type="hidden" name="unit" th:value="${unitId}"/>
-                <button type="submit" class="btn btn--outline btn--sm">Wieder zulassen</button>
-              </form>
-            </td>
-          </tr>
-          </tbody>
-        </table>
+    <div class="card mt-md" th:if="${openVehicleTestAlarms != null and !#lists.isEmpty(openVehicleTestAlarms)}">
+      <div class="card__header">Laufende Testalarme</div>
+      <div class="card__body card__body--flush">
+        <div class="table-wrapper">
+          <table class="table">
+            <thead>
+            <tr>
+              <th>Stichwort</th>
+              <th>Adresse</th>
+              <th>Bericht</th>
+              <th></th>
+            </tr>
+            </thead>
+            <tbody>
+            <tr th:each="alarm : ${openVehicleTestAlarms}">
+              <td th:text="${alarm.title}">B1</td>
+              <td th:text="${alarm.address}">Adresse</td>
+              <td>
+                <a th:if="${alarm.reportId != null}"
+                   th:href="@{/berichte/einsatzberichte/{id}(id=${alarm.reportId}, unit=${unitId})}">Öffnen</a>
+                <span th:unless="${alarm.reportId != null}">—</span>
+              </td>
+              <td>
+                <form method="post" class="table-inline-form"
+                      th:action="@{/einsatzapp/test-alarm/{id}/close(id=${alarm.id})}"
+                      data-confirm
+                      data-confirm-title="Testalarm beenden?"
+                      data-confirm-message="Testalarm beenden und den Einsatzbericht löschen?"
+                      data-confirm-label="Beenden"
+                      data-confirm-variant="danger">
+                  <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                  <input type="hidden" name="unit" th:value="${unitId}"/>
+                  <button type="submit" class="btn btn--outline btn--sm">Beenden</button>
+                </form>
+              </td>
+            </tr>
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
   </div>
 
-  <div class="card mt-md">
-    <div class="card__header">Letzte Push-Versuche</div>
-    <div class="card__body card__body--flush">
-      <div class="table-wrapper" th:if="${!#lists.isEmpty(recentPushLog)}">
-        <table class="table">
-          <thead>
-          <tr>
-            <th>Zeit</th>
-            <th>Einsatz</th>
-            <th>Ziele</th>
-            <th>Gesendet</th>
-            <th>Hinweis</th>
-          </tr>
-          </thead>
-          <tbody>
-          <tr th:each="row : ${recentPushLog}">
-            <td class="text-muted text-sm"
-                th:text="${row.createdAt != null ? #temporals.format(row.createdAt.atZone(T(java.time.ZoneId).of('Europe/Berlin')), 'dd.MM.yyyy HH:mm') : '—'}">—</td>
-            <td th:text="${row.alarmTitle != null ? row.alarmTitle : ('#' + row.diveraAlarmId)}">Einsatz</td>
-            <td th:text="${row.tokensTargeted}">0</td>
-            <td th:text="${row.tokensSent}">0</td>
-            <td class="text-muted text-sm" th:text="${row.errorMessage != null ? row.errorMessage : '—'}">—</td>
-          </tr>
-          </tbody>
-        </table>
+  <div th:if="${tab == 'benutzer'}">
+    <div class="card" th:if="${vehicleAccountUsername != null}">
+      <div class="card__header">Zugangsdaten für das Tablet</div>
+      <div class="card__body">
+        <p th:if="${vehicleAccountVehicleName != null}">
+          Fahrzeug: <strong th:text="${vehicleAccountVehicleName}">HLF</strong>
+        </p>
+        <p>Benutzername: <strong th:text="${vehicleAccountUsername}">hlf</strong></p>
+        <p>Passwort: <strong th:text="${vehicleAccountPassword}">********</strong></p>
       </div>
-      <p class="table-empty" th:if="${#lists.isEmpty(recentPushLog)}">
-        Noch keine Push-Versuche protokolliert.
-        Unter <a th:href="@{/settings/einsatzapp(unit=${unitId})}">Einsatz-App-Einstellungen</a>
-        kann ein <strong>Test-Push</strong> ausgelöst werden — danach erscheint hier der Grund (z. B. fehlendes FCM oder keine Geräte).
-      </p>
+    </div>
+
+    <div class="card" th:classappend="${vehicleAccountUsername != null} ? ' mt-md' : ''">
+      <div class="card__header">Fahrzeugbenutzer anlegen</div>
+      <div class="card__body">
+        <p class="hint" style="margin-top: 0;">
+          Benutzername und Passwort werden automatisch erzeugt. Danach kann sich das Tablet mit diesem Fahrzeugkonto anmelden.
+        </p>
+        <form method="post" th:action="@{/einsatzapp/vehicle-users}" class="form-grid">
+          <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+          <input type="hidden" name="unit" th:value="${unitId}"/>
+          <div class="form-group">
+            <label for="vehicleAccountVehicleId">Fahrzeug</label>
+            <select id="vehicleAccountVehicleId" name="vehicleId" required
+                    th:disabled="${vehicleAccountVehicles == null or #lists.isEmpty(vehicleAccountVehicles)}">
+              <option value="">— Fahrzeug wählen —</option>
+              <option th:each="v : ${vehicleAccountVehicles}" th:value="${v.id}" th:text="${v.name}">LF 10</option>
+            </select>
+          </div>
+          <div class="form-group form-group--full">
+            <button type="submit" class="btn btn--primary"
+                    th:disabled="${vehicleAccountVehicles == null or #lists.isEmpty(vehicleAccountVehicles)}">Fahrzeugbenutzer anlegen</button>
+          </div>
+        </form>
+        <p class="hint" th:if="${vehicleAccountVehicles == null or #lists.isEmpty(vehicleAccountVehicles)}">
+          Für alle aktiven Fahrzeuge gibt es bereits ein Konto, oder es sind noch keine Fahrzeuge angelegt.
+        </p>
+      </div>
+    </div>
+
+    <div class="card mt-md">
+      <div class="card__header">Angemeldete App-Nutzer</div>
+      <div class="card__body card__body--flush">
+        <p class="hint" style="padding: 0 1rem 0.75rem;">
+          Benutzer mit installierter Einsatz-App, die sich mindestens einmal angemeldet und das Gerät registriert haben.
+          <strong>Push</strong> = Berechtigung „Einsatz-App“ (Lesen) für diese Einheit.
+          Mit <strong>Abmelden</strong> wird das Tablet abgemeldet, zum Beispiel bei Diebstahl. Danach kommen keine Einsatzdaten und keine Push-Nachrichten mehr an, und der Benutzer verschwindet aus dieser Tabelle.
+        </p>
+        <div class="table-wrapper" th:if="${!#lists.isEmpty(registeredUsers)}">
+          <table class="table">
+            <thead>
+            <tr>
+              <th>Benutzer</th>
+              <th>Geräte</th>
+              <th>Erstmals</th>
+              <th>Zuletzt aktiv</th>
+              <th>Push</th>
+              <th>Aktion</th>
+            </tr>
+            </thead>
+            <tbody>
+            <tr th:each="row : ${registeredUsers}">
+              <td>
+                <span th:text="${row.displayName}">Max Mustermann</span>
+                <span class="text-muted text-sm" th:text="'(' + ${row.username} + ')'">(max)</span>
+              </td>
+              <td>
+                <span th:text="${row.deviceCount}">1</span>
+                <span class="text-muted text-sm" th:if="${row.deviceSummary != null}"
+                      th:text="' — ' + ${row.deviceSummary}"> — Pixel</span>
+              </td>
+              <td class="text-muted text-sm"
+                  th:text="${row.firstRegisteredAt != null ? #temporals.format(row.firstRegisteredAt.atZone(T(java.time.ZoneId).of('Europe/Berlin')), 'dd.MM.yyyy HH:mm') : '—'}">—</td>
+              <td class="text-muted text-sm"
+                  th:text="${row.lastSeenAt != null ? #temporals.format(row.lastSeenAt.atZone(T(java.time.ZoneId).of('Europe/Berlin')), 'dd.MM.yyyy HH:mm') : '—'}">—</td>
+              <td>
+                <span class="badge" th:classappend="${row.pushEligible} ? ' active' : ' inactive'"
+                      th:text="${row.pushEligible} ? 'Ja' : 'Nein'">Ja</span>
+              </td>
+              <td>
+                <form method="post"
+                      th:action="@{/einsatzapp/users/{id}/revoke(id=${row.userId})}"
+                      data-confirm
+                      data-confirm-title="App-Benutzer abmelden?"
+                      data-confirm-message="Das Tablet wird abgemeldet und erhält keine Einsatzdaten und keine Push-Nachrichten mehr. Eine erneute Anmeldung ist erst nach Freigabe möglich."
+                      data-confirm-label="Abmelden"
+                      data-confirm-variant="danger">
+                  <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                  <input type="hidden" name="unit" th:value="${unitId}"/>
+                  <button type="submit" class="btn btn--danger btn--sm">Abmelden</button>
+                </form>
+              </td>
+            </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="table-empty" th:if="${#lists.isEmpty(registeredUsers)}">
+          Noch keine App-Anmeldungen für diese Einheit registriert.
+        </p>
+      </div>
+    </div>
+
+    <div class="card mt-md" th:if="${revokedUsers != null and !#lists.isEmpty(revokedUsers)}">
+      <div class="card__header">Abgemeldete App-Benutzer</div>
+      <div class="card__body card__body--flush">
+        <p class="hint" style="padding: 0 1rem 0.75rem;">
+          Diese Benutzer sind gesperrt und erscheinen nicht mehr bei den angemeldeten App-Nutzern.
+          Mit <strong>Wieder zulassen</strong> darf sich ein Ersatztablet erneut anmelden.
+        </p>
+        <div class="table-wrapper">
+          <table class="table">
+            <thead>
+            <tr>
+              <th>Benutzer</th>
+              <th>Abgemeldet</th>
+              <th>Aktion</th>
+            </tr>
+            </thead>
+            <tbody>
+            <tr th:each="row : ${revokedUsers}">
+              <td>
+                <span th:text="${row.displayName}">Max Mustermann</span>
+                <span class="text-muted text-sm" th:text="'(' + ${row.username} + ')'">(max)</span>
+              </td>
+              <td class="text-muted text-sm"
+                  th:text="${row.lastSeenAt != null ? #temporals.format(row.lastSeenAt.atZone(T(java.time.ZoneId).of('Europe/Berlin')), 'dd.MM.yyyy HH:mm') : '—'}">—</td>
+              <td>
+                <form method="post" th:action="@{/einsatzapp/users/{id}/allow(id=${row.userId})}">
+                  <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                  <input type="hidden" name="unit" th:value="${unitId}"/>
+                  <button type="submit" class="btn btn--outline btn--sm">Wieder zulassen</button>
+                </form>
+              </td>
+            </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
     </div>
   </div>
 
-  <div class="card mt-md">
-    <div class="card__header">API für die Android-App</div>
-    <div class="card__body">
-      <ul class="hint" style="margin-top: 0;">
-        <li><code>POST /api/v1/auth/login</code> — Anmeldung (Session-Cookie)</li>
-        <li><code>POST /api/v1/einsatzapp/devices</code> — FCM-Token registrieren</li>
-        <li><code>DELETE /api/v1/einsatzapp/devices</code> — FCM-Token entfernen</li>
-        <li><code>GET /api/v1/units/{unitId}/divera/alarms</code> — Einsatzdetails</li>
-        <li><code>GET /api/v1/einsatzapp/release</code> — aktuelle App-Version</li>
-        <li><code>GET /api/v1/einsatzapp/release/apk</code> — APK-Download für Updates</li>
-      </ul>
-      <p class="hint">Details: <code>docs/EINSATZ-APP.md</code></p>
+  <div th:if="${tab == 'fahrzeuge'}">
+    <div class="card">
+      <div class="card__header">Fahrzeuge in der Einsatz-App</div>
+      <div class="card__body card__body--flush">
+        <p class="hint" style="padding: 0 1rem 0.75rem;">
+          Hier siehst du, welches Fahrzeug ein Benutzerkonto hat und ob dieses Konto gerade in der App angemeldet ist.
+          Mit dem Häkchen legst du fest, ob das Fahrzeug in der App angezeigt wird.
+        </p>
+        <form method="post" th:action="@{/einsatzapp/vehicles/visibility}">
+          <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+          <input type="hidden" name="unit" th:value="${unitId}"/>
+          <div class="table-wrapper" th:if="${appVehicles != null and !#lists.isEmpty(appVehicles)}">
+            <table class="table">
+              <thead>
+              <tr>
+                <th>Fahrzeug</th>
+                <th>Benutzerkonto</th>
+                <th>In der App angemeldet</th>
+                <th>In der App anzeigen</th>
+              </tr>
+              </thead>
+              <tbody>
+              <tr th:each="row : ${appVehicles}">
+                <td th:text="${row.vehicleName}">HLF</td>
+                <td>
+                  <span th:if="${row.hasAccount}" th:text="${row.username}">hlf</span>
+                  <span class="text-muted" th:unless="${row.hasAccount}">kein Konto</span>
+                </td>
+                <td>
+                  <span class="badge" th:classappend="${row.loggedIn} ? ' active' : ' inactive'"
+                        th:text="${row.loggedIn} ? 'Ja' : 'Nein'">Nein</span>
+                </td>
+                <td>
+                  <label class="checkbox-row">
+                    <input type="checkbox" name="visibleVehicleIds" th:value="${row.vehicleId}"
+                           th:checked="${row.visibleInApp}"/>
+                    <span>anzeigen</span>
+                  </label>
+                </td>
+              </tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="table-empty" th:if="${appVehicles == null or #lists.isEmpty(appVehicles)}">
+            Für diese Einheit sind noch keine Fahrzeuge angelegt.
+          </p>
+          <div style="padding: 1rem;" th:if="${appVehicles != null and !#lists.isEmpty(appVehicles)}">
+            <button type="submit" class="btn btn--primary">Sichtbarkeit speichern</button>
+          </div>
+        </form>
+      </div>
     </div>
   </div>
-  <script>
-    (function () {
-      var form = document.getElementById('vehicle-test-alarm-form');
-      if (!form) return;
-      var manual = document.getElementById('vehicle-test-alarm-manual');
-      function syncMode() {
-        var selected = form.querySelector('input[name="dataMode"]:checked');
-        var showManual = selected && selected.value === 'manual';
-        if (manual) manual.hidden = !showManual;
-        var title = document.getElementById('testAlarmTitle');
-        var street = document.getElementById('testAlarmStreet');
-        if (title) title.required = !!showManual;
-        if (street) street.required = !!showManual;
-      }
-      form.querySelectorAll('[data-test-alarm-mode]').forEach(function (radio) {
-        radio.addEventListener('change', syncMode);
-      });
-      syncMode();
-    })();
-  </script>
+
+  <script th:if="${tab == 'testalarm'}" th:src="@{/js/einsatzapp.js(v='20261230a')}" defer></script>
 </main>
 </html>

@@ -1048,18 +1048,26 @@ private fun RueckmeldungenPane(
     onSendSuggestion: (String) -> Unit,
 ) {
     val suggestions = listOf(
-        "Keine weiteren Einsatzkräfte erforderlich",
+        "Keine weiteren Kräfte erforderlich",
         "Ohne Alarm EST anfahren",
+        "Weitere Kräfte erforderlich",
     )
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
                 value = note,
                 onValueChange = onNoteChange,
-                modifier = Modifier.weight(1f),
-                label = { Text("Rückmeldung eintragen") },
+                modifier = Modifier.weight(1f).height(72.dp),
+                label = { Text("Rückmeldung eintragen", fontSize = 18.sp) },
+                textStyle = androidx.compose.ui.text.TextStyle(fontSize = 20.sp),
             )
-            Button(onClick = onSend, colors = ButtonDefaults.buttonColors(containerColor = FeuerwehrRot)) { Text("Senden") }
+            Button(
+                onClick = onSend,
+                modifier = Modifier.height(72.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = FeuerwehrRot),
+            ) {
+                Text("Senden", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+            }
         }
         Row(
             Modifier.fillMaxWidth().weight(1f),
@@ -1078,13 +1086,17 @@ private fun RueckmeldungenPane(
                         Text("Noch keine Rückmeldungen", color = FeuerwehrTextMuted, fontSize = 18.sp)
                     }
                     detail.rueckmeldungen.forEach { row ->
+                        val vehicleId = detail.vehicles.firstOrNull { vehicle ->
+                            vehicle.name.equals(row.vehicleLabel, ignoreCase = true)
+                        }?.vehicleId
+                        val rowColor = vehicleTileColor(detail.vehicles, vehicleId) ?: Color.White
                         Column(
-                            Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(10.dp)).padding(12.dp),
+                            Modifier.fillMaxWidth().background(rowColor, RoundedCornerShape(10.dp)).padding(12.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text(formatTime(row.time), fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                                Text(row.vehicleLabel ?: "", color = FeuerwehrTextMuted, fontSize = 16.sp)
+                                Text(row.vehicleLabel ?: "", color = FeuerwehrText, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                             }
                             Text(row.text ?: "", fontSize = 18.sp)
                         }

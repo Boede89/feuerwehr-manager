@@ -3,6 +3,7 @@ package de.feuerwehr.manager.web;
 import de.feuerwehr.manager.einsatzapp.EinsatzAppReleaseService;
 import de.feuerwehr.manager.einsatzapp.EinsatzAppRevocationService;
 import de.feuerwehr.manager.einsatzapp.EinsatzAppSettingsService;
+import de.feuerwehr.manager.einsatzapp.EinsatzAppVehicleAdminService;
 import de.feuerwehr.manager.einsatzapp.EinsatzAppVehicleTestAlarmService;
 import de.feuerwehr.manager.einsatzapp.EinsatzAppVehicleTestAlarmService.StartRequest;
 import de.feuerwehr.manager.einsatzapp.EinsatzAppVehicleTestAlarmService.StartedAlarm;
@@ -14,6 +15,9 @@ import de.feuerwehr.manager.settings.AppModule;
 import de.feuerwehr.manager.settings.ModuleSettingsService;
 import de.feuerwehr.manager.unit.Unit;
 import de.feuerwehr.manager.unit.UnitService;
+import de.feuerwehr.manager.user.VehicleAccountService;
+import de.feuerwehr.manager.user.VehicleAccountService.CreatedVehicleAccount;
+import jakarta.servlet.http.HttpServletRequest;
 import java.nio.file.Path;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -45,11 +49,14 @@ public class EinsatzAppController {
     private final EinsatzAppVehicleTestAlarmService vehicleTestAlarmService;
     private final EinsatzAppReleaseService releaseService;
     private final EinsatzAppRevocationService revocationService;
+    private final EinsatzAppVehicleAdminService vehicleAdminService;
+    private final VehicleAccountService vehicleAccountService;
 
     @GetMapping
     public String index(
             @AuthenticationPrincipal AppUserDetails actor,
             @RequestParam(name = "unit", required = false) Long unitId,
+            @RequestParam(name = "tab", required = false) String tab,
             Model model,
             RedirectAttributes redirectAttributes) {
         try {
@@ -71,6 +78,9 @@ public class EinsatzAppController {
             model.addAttribute("unitCity", unit.getPostalCity());
             model.addAttribute("testAlarmPhone", einsatzAppSettingsService.testAlarmPhone(unit.getId()));
             model.addAttribute("appRelease", releaseService.current());
+            model.addAttribute("appVehicles", vehicleAdminService.listVehicles(unit.getId()));
+            model.addAttribute("vehicleAccountVehicles", vehicleAccountService.listVehiclesWithoutAccount(unit.getId()));
+            model.addAttribute("tab", normalizeTab(tab));
             return "einsatzapp/index";
         } catch (IllegalArgumentException e) {
             redirectAttributes.addFlashAttribute("error", e.getMessage());
@@ -97,7 +107,7 @@ public class EinsatzAppController {
         } catch (IllegalArgumentException e) {
             redirectAttributes.addFlashAttribute("error", e.getMessage());
         }
-        return "redirect:/einsatzapp?unit=" + unitId;
+        return redirectTab(unitId, "download");
     }
 
     @GetMapping("/apk")
@@ -140,7 +150,7 @@ public class EinsatzAppController {
         } catch (IllegalArgumentException e) {
             redirectAttributes.addFlashAttribute("error", e.getMessage());
         }
-        return "redirect:/einsatzapp?unit=" + unitId;
+        return redirectTab(unitId, "benutzer");
     }
 
     @PostMapping("/users/{userId}/allow")
@@ -160,7 +170,49 @@ public class EinsatzAppController {
         } catch (IllegalArgumentException e) {
             redirectAttributes.addFlashAttribute("error", e.getMessage());
         }
-        return "redirect:/einsatzapp?unit=" + unitId;
+        return redirectTab(unitId, "benutzer");
+    }
+
+    @PostMapping("/vehicle-users")
+    public String createVehicleUser(
+            @AuthenticationPrincipal AppUserDetails actor,
+            @RequestParam(name = "unit") long unitId,
+            @RequestParam long vehicleId,
+            HttpServletRequest request,
+            RedirectAttributes redirectAttributes) {
+        try {
+            accessControlService.requireSuperAdmin(actor);
+            CreatedVehicleAccount created = vehicleAccountService.create(unitId, vehicleId, actor, request);
+            redirectAttributes.addFlashAttribute("saved", true);
+            redirectAttributes.addFlashAttribute(
+                    "message",
+                    "Fahrzeugbenutzer für „" + created.vehicleName() + "“ wurde angelegt.");
+            redirectAttributes.addFlashAttribute("vehicleAccountVehicleName", created.vehicleName());
+            redirectAttributes.addFlashAttribute("vehicleAccountUsername", created.username());
+            redirectAttributes.addFlashAttribute("vehicleAccountPassword", created.password());
+        } catch (IllegalArgumentException e) {
+            redirectAttributes.addFlashAttribute("error", e.getMessage());
+        }
+        return redirectTab(unitId, "benutzer");
+    }
+
+    @PostMapping("/vehicles/visibility")
+    public String saveVehicleVisibility(
+            @AuthenticationPrincipal AppUserDetails actor,
+            @RequestParam(name = "unit") long unitId,
+            @RequestParam(name = "visibleVehicleIds", required = false) List<Long> visibleVehicleIds,
+            RedirectAttributes redirectAttributes) {
+        try {
+            accessControlService.requireSuperAdmin(actor);
+            accessControlService.requireUnitAccess(actor, unitId);
+            requireModuleEnabled(unitId);
+            vehicleAdminService.saveVisibility(unitId, visibleVehicleIds);
+            redirectAttributes.addFlashAttribute("saved", true);
+            redirectAttributes.addFlashAttribute("message", "Sichtbarkeit der Fahrzeuge in der Einsatz-App gespeichert.");
+        } catch (IllegalArgumentException e) {
+            redirectAttributes.addFlashAttribute("error", e.getMessage());
+        }
+        return redirectTab(unitId, "fahrzeuge");
     }
 
     @PostMapping("/test-alarm-phone")
@@ -178,7 +230,7 @@ public class EinsatzAppController {
         } catch (IllegalArgumentException e) {
             redirectAttributes.addFlashAttribute("error", e.getMessage());
         }
-        return "redirect:/einsatzapp?unit=" + unitId;
+        return redirectTab(unitId, "testalarm");
     }
 
     @PostMapping("/test-alarm")
@@ -222,7 +274,7 @@ public class EinsatzAppController {
         } catch (IllegalArgumentException e) {
             redirectAttributes.addFlashAttribute("error", e.getMessage());
         }
-        return "redirect:/einsatzapp?unit=" + unitId;
+        return redirectTab(unitId, "testalarm");
     }
 
     @PostMapping("/test-alarm/{id}/close")
@@ -240,7 +292,7 @@ public class EinsatzAppController {
         } catch (IllegalArgumentException e) {
             redirectAttributes.addFlashAttribute("error", e.getMessage());
         }
-        return "redirect:/einsatzapp?unit=" + unitId;
+        return redirectTab(unitId, "testalarm");
     }
 
     private Unit resolveUnit(Long unitId, AppUserDetails actor, Model model) {
@@ -268,5 +320,19 @@ public class EinsatzAppController {
 
     private static String redirectHome(Long unitId) {
         return unitId != null ? "redirect:/?unit=" + unitId : "redirect:/";
+    }
+
+    private static String redirectTab(long unitId, String tab) {
+        return "redirect:/einsatzapp?unit=" + unitId + "&tab=" + normalizeTab(tab);
+    }
+
+    private static String normalizeTab(String tab) {
+        if (tab == null) {
+            return "download";
+        }
+        return switch (tab) {
+            case "testalarm", "benutzer", "fahrzeuge", "download" -> tab;
+            default -> "download";
+        };
     }
 }
